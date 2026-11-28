@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install autodispatcher to /opt/autodispatcher with config in /etc/autodispatcher and data in /var/lib/autodispatcher.
 # Idempotent: re-running upgrades the code and dependencies without touching
-# existing configuration. Usage: install.sh [--no-start]
+# existing configuration. Usage: install.sh [--no-start] [--noninteractive]
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -86,7 +86,7 @@ fi
 PASSWORD_PRESENT=0
 if [[ "$NONINTERACTIVE" -eq 1 ]]; then
     if "$OPT_DIR/venv/bin/python" "$SCRIPT_DIR/update_credentials.py " \
-        set --pwfile "$ETC_DIR/credentials.toml" --file "$ETC_DIR/credentials.json"
+        set --pwfile "$ETC_DIR/credentials.toml" --file "$ETC_DIR/credentials.json" --noninteractive
     then
         PASSWORD_PRESENT=1
     else
@@ -96,7 +96,7 @@ if [[ "$NONINTERACTIVE" -eq 1 ]]; then
 fi
 if [[ "$NONINTERACTIVE" -eq 0 ]]; then
     if "$OPT_DIR/venv/bin/python" "$SCRIPT_DIR/update_credentials.py" \
-        set --pwfile "$ETC_DIR/credentials.toml" --file "$ETC_DIR/credentials.json" --interactive
+        set --pwfile "$ETC_DIR/credentials.toml" --file "$ETC_DIR/credentials.json"
     then
         PASSWORD_PRESENT=1
     else

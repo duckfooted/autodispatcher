@@ -75,7 +75,7 @@ def get_autologin(nation: str, password: str) -> str:
     return res.headers["X-Autologin"]
 
 
-def add_credential(credfile: str, pwfile: str | None, interactive: bool) -> int:
+def add_credential(credfile: str, pwfile: str | None, noninteractive: bool) -> int:
     username, password = "", ""
     if pwfile:
         try:
@@ -88,11 +88,11 @@ def add_credential(credfile: str, pwfile: str | None, interactive: bool) -> int:
         except tomllib.TOMLDecodeError as e:
             print(f"cannot parse {pwfile}: {e}", file=sys.stderr)
 
-    if not interactive and (not username or not password):
+    if noninteractive and (not username or not password):
         print("failed to set password non-interactively", file=sys.stderr)
         return 1
 
-    if interactive:
+    if not noninteractive:
         entered = prompt_credentials(username)
         if entered is None:
             print("password entry skipped", file=sys.stderr)
@@ -145,8 +145,8 @@ def main() -> int:
     set_parser.add_argument(
         "--pwfile", type=str, help="file containing username and password", default="credentials.toml"
     )
-    set_parser.add_argument("--interactive", action="store_true")
-    set_parser.set_defaults(action=lambda args: add_credential(args.credfile, args.pwfile, args.interactive))
+    set_parser.add_argument("--noninteractive", action="store_true")
+    set_parser.set_defaults(action=lambda args: add_credential(args.credfile, args.pwfile, args.noninteractive))
 
     remove_parser = subs.add_parser("remove")
     remove_parser.add_argument("username", type=str)
