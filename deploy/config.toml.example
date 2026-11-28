@@ -1,0 +1,11 @@
+dispatch_directory = "/var/lib/autodispatcher/dispatches"
+template_directory = "/var/lib/autodispatcher/templates"
+data_directory = "/var/lib/autodispatcher/data"
+state_path = "/var/lib/autodispatcher/state.json"
+credentials_path = "/run/credentials/autodispatcher.service/autodispatcher-creds"
+
+api_url = "https://www.nationstates.net/cgi-bin/api.cgi"
+user_agent = "Autodispatcher v0.1, by Democratic Wer"
+
+default_nation = "the_west_pacific_master_dispatch"
+default_region = "the_west_pacific"

@@ -1,0 +1,30 @@
+.vscode
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Tooling caches and reports
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+report.xml
+
+# Test folders
+test
+tests
+
+# Secrets
+.env
+*.pem
+*.key
