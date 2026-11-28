@@ -135,9 +135,9 @@ class APIRequester:
         if bs.find("NATIONS") is None:
             raise ValueError("Invalid nation list!")
 
-        return set([s.strip() for s in bs.find("NATIONS").string.split(":")])
+        return {s.strip() for s in bs.find("NATIONS").string.split(":")}
 
-    def get_dispatch(self, id: int | str) -> Dispatch:
+    def get_dispatch(self, d_id: int | str) -> Dispatch:
         logger.info(f"Fetching dispatch {id}...")
         res = self.make_request(f"q=dispatch;dispatchid={id}")
         if res.status_code >= 400:
@@ -150,7 +150,7 @@ class APIRequester:
             raise ValueError(f"Invalid dispatch {id} -- was this perhaps deleted?")
 
         dis = Dispatch(
-            d_id=id,
+            d_id=d_id,
             title=fix_dispatch_text(bs.find("TITLE").string),
             text=fix_dispatch_text(bs.find("TEXT").string),
         )
@@ -179,7 +179,7 @@ class APIRequester:
         try:
             token = BeautifulSoup(res.text, "xml").find("SUCCESS").string
         except Exception as e:
-            raise RuntimeError(f"Token parsing error: {e} (most likely permission error)")
+            raise RuntimeError(f"Token parsing error: {e} (most likely permission error)") from e
 
         res = self.make_request(params | {"mode": "execute", "token": token})
         if res.status_code >= 400:
@@ -206,7 +206,7 @@ class APIRequester:
         try:
             token = BeautifulSoup(res.text, "xml").find("SUCCESS").string
         except Exception as e:
-            raise RuntimeError(f"Token parsing error: {e} (most likely permission error)")
+            raise RuntimeError(f"Token parsing error: {e} (most likely permission error)") from e
 
         res = self.make_request(params | {"mode": "execute", "token": token})
         if res.status_code >= 400:
@@ -215,7 +215,7 @@ class APIRequester:
         try:
             text = BeautifulSoup(res.text, "xml").find("SUCCESS").string
         except Exception as e:
-            raise RuntimeError(f"Did not get a SUCCESS tag on dispatch creation: {e}")
+            raise RuntimeError(f"Did not get a SUCCESS tag on dispatch creation: {e}") from e
 
         match = ID_PATTERN.search(text)
         if match is None:

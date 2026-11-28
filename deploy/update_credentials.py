@@ -1,4 +1,5 @@
 import argparse
+import contextlib
 import getpass
 import json
 import os
@@ -52,8 +53,7 @@ def write_paranoid(path: str, data: dict[str, str]):
 
 def read_credentials(path: str) -> dict[str, str]:
     with open(path) as file:
-        data = json.load(file)
-    return data
+        return json.load(file)
 
 
 def get_autologin(nation: str, password: str) -> str:
@@ -107,10 +107,8 @@ def add_credential(credfile: str, pwfile: str | None, noninteractive: bool) -> i
         return 1
 
     credentials = {}
-    try:
+    with contextlib.suppress(FileNotFoundError, json.JSONDecodeError):
         credentials.update(read_credentials(credfile))
-    except (FileNotFoundError, json.JSONDecodeError):
-        pass
 
     credentials[username] = autologin
     write_paranoid(credfile, credentials)

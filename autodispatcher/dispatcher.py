@@ -1,3 +1,4 @@
+import contextlib
 import hashlib
 import json
 import logging
@@ -37,10 +38,8 @@ def write_atomic(path: str, data, write_func: Callable):
         finally:
             os.close(dir_fd)
     except Exception as e:
-        try:
+        with contextlib.suppress(FileNotFoundError):
             os.unlink(tmp_path)
-        except FileNotFoundError:
-            pass
         logger.exception(e)
 
 
@@ -61,9 +60,9 @@ def load_state(statepath: str) -> dict[str, StateEntry]:
         return {}
 
     state: dict[str, StateEntry] = {}
-    for id, raw_entry in data.get("state", {}).items():
-        id = str(id)
-        state[id] = StateEntry(
+    for name, raw_entry in data.get("state", {}).items():
+        name = str(name)
+        state[name] = StateEntry(
             raw_entry["content_hash"], datetime.fromisoformat(raw_entry["last_pushed"]), raw_entry.get("id")
         )
     return state
@@ -89,11 +88,6 @@ def compute_content_hash(content: str) -> str:
     digest = hashlib.sha256()
     digest.update(content.encode())
     return digest.hexdigest()
-
-
-def has_changed(state: dict[str, StateEntry], id: str, content_hash: str) -> bool:
-    entry = state.get(id)
-    return entry is None or entry.content_hash != content_hash
 
 
 class AutoDispatcher:
@@ -126,7 +120,7 @@ class AutoDispatcher:
         path = os.path.join(self.config.data_directory, "generated", f"{region}_nations.txt")
         try:
             with open(path) as file:
-                old_nations = set([s.strip() for s in file.readlines()])
+                old_nations = {s.strip() for s in file.readlines()}
         except (FileNotFoundError, ValueError) as e:
             logger.error(f"Could not load previous nations: {e}")
             logger.info("Saving new nations instead...")
@@ -134,7 +128,8 @@ class AutoDispatcher:
             return {}
 
         logger.info(
-            f"{len(old_nations)} old nations, {len(new_nations)} new_nations. Difference: {len(old_nations ^ new_nations)}"
+            f"{len(old_nations)} old nations, {len(new_nations)} new_nations."
+            + f"Difference: {len(old_nations ^ new_nations)}"
         )
 
         return {"total": new_nations, "new": new_nations - old_nations, "gone": old_nations - new_nations}
@@ -165,13 +160,14 @@ class AutoDispatcher:
 
             dispatch_state = state.get(file)
             logger.debug(f"State: {dispatch_state}")
-            if dispatchJob.push_mode == PushMode.ALWAYS:
-                if dispatch_state is not None and now - dispatch_state.last_pushed < timedelta(
-                    hours=dispatchJob.interval_hours
-                ):
-                    logger.info(f"Dispatch {file} not due yet")
-                    results[RunResult.SKIP] += 1
-                    continue
+            if (
+                dispatchJob.push_mode == PushMode.ALWAYS
+                and dispatch_state is not None
+                and now - dispatch_state.last_pushed < timedelta(hours=dispatchJob.interval_hours)
+            ):
+                logger.info(f"Dispatch {file} not due yet")
+                results[RunResult.SKIP] += 1
+                continue
 
             writes_outstanding = []
             if RequiresData.NATIONS in dispatchJob.requires and not self.generated_data.get(

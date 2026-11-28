@@ -1,6 +1,6 @@
 import argparse
 import logging
-from sys import exit
+import sys
 
 from autodispatcher.config import ConfigError, load_config
 from autodispatcher.dispatcher import AutoDispatcher
@@ -29,8 +29,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Enable debug logging.",
     )
-    args = parser.parse_args(argv)
-    return args
+    return parser.parse_args(argv)
 
 
 def main():
@@ -40,11 +39,11 @@ def main():
         config = load_config(args.config)
     except ConfigError as e:
         logger.error(f"Config error: {e}")
-        exit(1)
+        sys.exit(1)
 
     dispatcher = AutoDispatcher(config)
     try:
         dispatcher.run(args.dry_run)
     except Exception as e:
         logger.error(e)
-        exit(1)
+        sys.exit(1)
