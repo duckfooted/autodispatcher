@@ -35,10 +35,10 @@ if ! getent passwd "$SERVICE_USER" >/dev/null; then
     echo "created system user: $SERVICE_USER"
 fi
 
-install -d -m 0750 -o root -g root "$OPT_DIR" "$OPT_DIR/systemd"
-install -d -m 0750 -o root -g root "$ETC_DIR"
-install -d -m 0700 -o "$SERVICE_USER" -g "$SERVICE_USER" "$VAR_DIR"
-install -d -m 0750 -o "$SERVICE_USER" -g "$SERVICE_USER" \
+install -d -m 0755 -o root -g root "$OPT_DIR" "$OPT_DIR/systemd"
+install -d -m 0755 -o root -g root "$ETC_DIR"
+install -d -m 0755 -o "$SERVICE_USER" -g "$SERVICE_USER" "$VAR_DIR"
+install -d -m 0755 -o "$SERVICE_USER" -g "$SERVICE_USER" \
     "$VAR_DIR/dispatches" "$VAR_DIR/templates" "$VAR_DIR/data" "$VAR_DIR/state" \
     "$VAR_DIR/data/generated"
 
