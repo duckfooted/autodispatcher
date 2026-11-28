@@ -2,6 +2,8 @@ import logging
 import re
 import tomllib
 from glob import glob
+from math import ceil
+from typing import Iterable
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
@@ -62,6 +64,55 @@ def load_dispatch(filename: str) -> DispatchJob:
     return data
 
 
+def fmt_nation(value: str, flag: bool = True, long: bool = True) -> str:
+    options = ""
+    if long and not flag:
+        options = "=long+noflag"
+    elif long:
+        options = "=long"
+    elif not flag:
+        options = "=noflag"
+    return f"[nation{options}]{value}[/nation]"
+
+
+def fmt_region(value: str) -> str:
+    return f"[region]{value}[/region]"
+
+
+def fmt_spoiler(value: str, spoiler_text: str | None = None) -> str:
+    spoiler_text = f"={spoiler_text}" if spoiler_text is not None else ""
+    return f"[spoiler{spoiler_text}]{value}[/spoiler]"
+
+
+def fmt_mask_link(link: str, name: str) -> str:
+    return f"[url={link}]{name}[/url]"
+
+
+def fmt_table(values: Iterable[str], cols: int = 5, header: bool = True) -> str:
+    if len(values) == 0: return ""
+
+    values = list(values)
+    res = "[table]" if header else "[table=noheader]"
+    for i in range(ceil(len(values) / cols)):
+        res += "[tr][td]" + "[/td][td]".join(values[i * cols : (i + 1) * cols]) + "[/td][/tr]"
+    return res + "[/table]"
+
+
+def fmt_nation_table(values: Iterable[str], cols: int = 5, plain: bool = True, flags: bool = False):
+    if len(values) == 0: return ""
+
+    values = list(values)
+    flag_option = "=noflag" if not flags else ""
+    res = "[table=plain]" if plain else "[table=noheader]"
+    for i in range(ceil(len(values) / cols)):
+        res += (
+            f"[tr][td][nation{flag_option}]"
+            + f"[/nation][/td][td][nation{flag_option}]".join(values[i * cols : (i + 1) * cols])
+            + "[/nation][/td][/tr]"
+        )
+    return res + "[/table]"
+
+
 class TemplateRenderer:
     env: Environment
     context: dict
@@ -69,6 +120,13 @@ class TemplateRenderer:
     def __init__(self, template_dir: str, context: dict):
         self.env = Environment(loader=FileSystemLoader(template_dir), autoescape=select_autoescape())
         self.context = context
+
+        self.env.filters["nation"] = fmt_nation
+        self.env.filters["region"] = fmt_region
+        self.env.filters["spoiler"] = fmt_spoiler
+        self.env.filters["mask_link"] = fmt_mask_link
+        self.env.filters["table"] = fmt_table
+        self.env.filters["nationtable"] = fmt_nation_table
 
     def render(self, template: str, context: dict) -> str:
         return self.env.get_template(template).render(self.context | context)
