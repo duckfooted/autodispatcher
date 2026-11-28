@@ -48,6 +48,7 @@ def write_atomic(path: str, data, write_func: Callable):
 class StateEntry:
     content_hash: str
     last_pushed: datetime
+    id_: str | None = None
 
 
 def load_state(statepath: str) -> dict[str, StateEntry]:
@@ -62,7 +63,9 @@ def load_state(statepath: str) -> dict[str, StateEntry]:
     state: dict[str, StateEntry] = {}
     for id, raw_entry in data.get("state", {}).items():
         id = str(id)
-        state[id] = StateEntry(raw_entry["content_hash"], datetime.fromisoformat(raw_entry["last_pushed"]))
+        state[id] = StateEntry(
+            raw_entry["content_hash"], datetime.fromisoformat(raw_entry["last_pushed"]), raw_entry.get("id")
+        )
     return state
 
 
@@ -76,6 +79,9 @@ def save_state(statepath: str, state: dict[str, StateEntry]):
             for d_id, entry in sorted(state.items())
         },
     }
+    for d_id, entry in sorted(state.items()):
+        if entry.id_ is not None:
+            payload["state"][d_id]["id"] = entry.id_
     write_atomic(statepath, payload, lambda file, data: json.dump(data, file))
 
 
@@ -213,7 +219,7 @@ class AutoDispatcher:
                     current_hash = compute_content_hash(self.requester.get_dispatch(dispatchJob.id).text)
                     logger.debug("Hash of pre-existing text: " + current_hash)
                     dispatch_state = StateEntry(current_hash, now)
-                except (RuntimeError, ValueError) as e:
+                except (RuntimeError, ValueError):
                     logger.warning(f"Failed to fetch dispatch {dispatchJob.id}, cannot check current hash")
 
             if (
@@ -222,20 +228,34 @@ class AutoDispatcher:
                 and dispatch_state.content_hash == content_hash
             ):
                 logger.info("Hash has not changed, no update needed")
-                if not file in state: state[file] = dispatch_state
+                if file not in state:
+                    state[file] = dispatch_state
                 results[RunResult.SKIP] += 1
                 continue
 
+            if dispatchJob.id is None and dispatch_state is not None:
+                dispatchJob.id = dispatch_state.id_
             dispatch = Dispatch(dispatchJob.id, dispatchJob.title, text)
             dispatch.cat, dispatch.subcat = lookup_catnumber(*dispatchJob.category)
             logger.debug(f"Generated dispatch: {dispatch}")
 
-            if not dry_run:
+            if not dry_run and dispatchJob.id is not None:
                 try:
                     self.requester.edit_dispatch(dispatch, dispatchJob.nation)
-                    state[file] = StateEntry(content_hash, now)
+                    state[file] = StateEntry(
+                        content_hash, now, dispatch_state.id_ if dispatch_state is not None else None
+                    )
                 except RuntimeError as e:
                     logger.error(f"Failed to edit dispatch: {e}")
+                    results[RunResult.FAIL] += 1
+                    continue
+            elif not dry_run:
+                logger.warning("Dispatch does not have an ID, trying to create instead of editing")
+                try:
+                    new_id = self.requester.create_dispatch(dispatch, dispatchJob.nation)
+                    state[file] = StateEntry(content_hash, now, new_id)
+                except RuntimeError as e:
+                    logger.error(f"Failed to create dispatch: {e}")
                     results[RunResult.FAIL] += 1
                     continue
             else:

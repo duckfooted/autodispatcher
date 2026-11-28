@@ -1,9 +1,9 @@
 import logging
 import re
 import tomllib
+from collections.abc import Iterable
 from glob import glob
 from math import ceil
-from typing import Iterable
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
@@ -32,8 +32,6 @@ def load_dispatch(filename: str) -> DispatchJob:
 
     if "template" not in dispatch_data:
         raise ValueError("Template unconfigured!")
-    if "id" not in dispatch_data:
-        raise NotImplementedError("Dispatch creation not supported yet, must have ID")
 
     data = DispatchJob(
         id=dispatch_data.get("id"),

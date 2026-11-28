@@ -29,7 +29,7 @@ class RequiresData(Flag):
 
 @dataclass
 class DispatchJob:
-    id: str
+    id: str | None
     title: str
     template: str
     category: tuple[str, str] = ("bulletin", "news")

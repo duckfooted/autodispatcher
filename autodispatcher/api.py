@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from html import unescape
 
 import requests
@@ -50,6 +51,8 @@ CATEGORIES = {
     },
     "meta": {"num": "8", "subcategories": {"gameplay": "835", "reference": "845"}},
 }
+
+ID_PATTERN = re.compile(r"id=(\d+)")
 
 
 def lookup_catnumber(cat: str, subcat: str) -> tuple[str, str]:
@@ -209,5 +212,14 @@ class APIRequester:
         if res.status_code >= 400:
             raise RuntimeError("Failed to add dispatch!")
 
+        try:
+            text = BeautifulSoup(res.text, "xml").find("SUCCESS").string
+        except Exception as e:
+            raise RuntimeError(f"Did not get a SUCCESS tag on dispatch creation: {e}")
+
+        match = ID_PATTERN.search(text)
+        if match is None:
+            raise RuntimeError("Failed to get ID from returned SUCCESS tag!")
+
         logger.info("Dispatch created successfully!")
-        return "id should go here??"
+        return match.group(1)
