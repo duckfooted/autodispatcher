@@ -39,6 +39,7 @@ class DispatchJob:
     region: str | None = None
 
     push_mode: PushMode = PushMode.ON_CHANGE
+    compare_initial_text: bool = False
     interval_hours: int = 24
 
 

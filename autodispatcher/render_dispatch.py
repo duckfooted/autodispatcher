@@ -41,6 +41,7 @@ def load_dispatch(filename: str) -> DispatchJob:
         template=dispatch_data.get("template"),
         nation=dispatch_data.get("nation"),
         region=dispatch_data.get("region"),
+        compare_initial_text=dispatch_data.get("compare_initial_text", False),
     )
 
     if "category" in dispatch_data and "subcategory" in dispatch_data:
@@ -89,7 +90,8 @@ def fmt_mask_link(link: str, name: str) -> str:
 
 
 def fmt_table(values: Iterable[str], cols: int = 5, header: bool = True) -> str:
-    if len(values) == 0: return ""
+    if len(values) == 0:
+        return ""
 
     values = list(values)
     res = "[table]" if header else "[table=noheader]"
@@ -99,7 +101,8 @@ def fmt_table(values: Iterable[str], cols: int = 5, header: bool = True) -> str:
 
 
 def fmt_nation_table(values: Iterable[str], cols: int = 5, plain: bool = True, flags: bool = False):
-    if len(values) == 0: return ""
+    if len(values) == 0:
+        return ""
 
     values = list(values)
     flag_option = "=noflag" if not flags else ""

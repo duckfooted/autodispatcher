@@ -158,6 +158,7 @@ class AutoDispatcher:
             logger.debug(f"Job: {dispatchJob}")
 
             dispatch_state = state.get(file)
+            logger.debug(f"State: {dispatch_state}")
             if dispatchJob.push_mode == PushMode.ALWAYS:
                 if dispatch_state is not None and now - dispatch_state.last_pushed < timedelta(
                     hours=dispatchJob.interval_hours
@@ -202,12 +203,26 @@ class AutoDispatcher:
             logger.debug("Text: " + text)
             content_hash = compute_content_hash(text)
             logger.debug("Hash: " + content_hash)
+
+            if (
+                dispatchJob.push_mode == PushMode.ON_CHANGE
+                and dispatch_state is None
+                and dispatchJob.compare_initial_text
+            ):
+                try:
+                    current_hash = compute_content_hash(self.requester.get_dispatch(dispatchJob.id).text)
+                    logger.debug("Hash of pre-existing text: " + current_hash)
+                    dispatch_state = StateEntry(current_hash, now)
+                except (RuntimeError, ValueError) as e:
+                    logger.warning(f"Failed to fetch dispatch {dispatchJob.id}, cannot check current hash")
+
             if (
                 dispatchJob.push_mode == PushMode.ON_CHANGE
                 and dispatch_state is not None
                 and dispatch_state.content_hash == content_hash
             ):
                 logger.info("Hash has not changed, no update needed")
+                if not file in state: state[file] = dispatch_state
                 results[RunResult.SKIP] += 1
                 continue
 

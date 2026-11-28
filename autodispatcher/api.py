@@ -153,7 +153,6 @@ class APIRequester:
         )
         cat = bs.find("CATEGORY").string.lower()
         subcat = bs.find("SUBCATEGORY").string.lower()
-
         dis.cat, dis.subcat = lookup_catnumber(cat, subcat)
 
         return dis
