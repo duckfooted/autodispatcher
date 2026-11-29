@@ -29,14 +29,19 @@ def load_config(path: str) -> AppConfig:
     if urlsplit(api_url).scheme not in ("http", "https"):
         raise ConfigError(f"{api_url} is not a http(s) URL")
 
-    return AppConfig(
-        dispatch_directory=check_dir(config.get("dispatch_directory")),
-        templates_directory=check_dir(config.get("template_directory")),
-        data_directory=check_dir(config.get("data_directory")),
-        state_path=config.get("state_path"),
-        credentials_path=check_file(config.get("credentials_path")),
-        api_url=api_url,
-        user_agent=str(config.get("user_agent")),
-        default_nation=str(config.get("default_nation", "the_west_pacific_master_dispatch")).lower().replace(" ", "_"),
-        default_region=str(config.get("default_region", "the_west_pacific")).lower().replace(" ", "_"),
-    )
+    try:
+        return AppConfig(
+            dispatch_directory=check_dir(config.get("dispatch_directory")),
+            templates_directory=check_dir(config.get("template_directory")),
+            data_directory=check_dir(config.get("data_directory")),
+            state_path=config["state_path"],
+            credentials_path=check_file(config.get("credentials_path")),
+            api_url=api_url,
+            user_agent=str(config["user_agent"]),
+            default_nation=str(config.get("default_nation", "the_west_pacific_master_dispatch"))
+            .lower()
+            .replace(" ", "_"),
+            default_region=str(config.get("default_region", "the_west_pacific")).lower().replace(" ", "_"),
+        )
+    except KeyError as e:
+        raise ConfigError("Missing mandatory configuration key " + str(e)) from e
