@@ -123,7 +123,7 @@ because I believe this to be a very reasonable restriction. Just don't.)
   the first pass at or after it expires, so `"24h"` with four-hour passes
   can be served up to four hours late.
 - if lateness due to jitter is unacceptable, specify a smaller interval
-| than timer cadence.
+  than timer cadence.
 
 The interval has no effect on `push = "on_change"` jobs: changes still push
 on the next pass, unchanged jobs are still skipped. A daily update is
