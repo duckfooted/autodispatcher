@@ -21,9 +21,8 @@ env/
 coverage.xml
 report.xml
 
-# Test folders
+# Test folder
 test
-tests
 
 # Secrets
 .env

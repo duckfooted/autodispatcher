@@ -45,6 +45,12 @@ select = [
     "ICN",
 ]
 
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [tool.mypy]
 python_version = "3.12"
 exclude = ['^build/', '^venv/', '^\.venv/']
