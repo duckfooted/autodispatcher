@@ -137,22 +137,24 @@ def fmt_mask_link(link: str, name: str) -> str:
     return f"[url={link}]{name}[/url]"
 
 
-def fmt_table(values: Sequence[str], cols: int = 5, header: bool = True) -> str:
+def fmt_table(values: Sequence[str], cols: int = 5, header: bool = True, sort: bool = True) -> str:
     if len(values) == 0:
         return ""
 
-    values = sorted(values)
+    values = sorted(values) if sort else list(values)
     res = "[table]" if header else "[table=noheader]"
     for i in range(ceil(len(values) / cols)):
         res += "[tr][td]" + "[/td][td]".join(values[i * cols : (i + 1) * cols]) + "[/td][/tr]"
     return res + "[/table]"
 
 
-def fmt_nation_table(values: Sequence[str], cols: int = 5, plain: bool = True, flags: bool = False) -> str:
+def fmt_nation_table(
+    values: Sequence[str], cols: int = 5, plain: bool = True, flags: bool = False, sort: bool = True
+) -> str:
     if len(values) == 0:
         return ""
 
-    values = sorted(values)
+    values = sorted(values) if sort else list(values)
     flag_option = "=noflag" if not flags else ""
     res = "[table=plain]" if plain else "[table=noheader]"
     for i in range(ceil(len(values) / cols)):
