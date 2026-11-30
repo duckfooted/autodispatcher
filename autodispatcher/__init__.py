@@ -45,7 +45,7 @@ class DispatchJob:
 
 @dataclass
 class Dispatch:
-    d_id: str | int
+    d_id: str | int | None
     title: str
     text: str
     cat: str = "3"

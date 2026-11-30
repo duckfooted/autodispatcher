@@ -2,6 +2,7 @@ import json
 import logging
 import re
 from html import unescape
+from typing import TypedDict
 
 import requests
 from bs4 import BeautifulSoup
@@ -9,7 +10,13 @@ from urllib3.util import Retry
 
 from autodispatcher import AppConfig, Dispatch
 
-CATEGORIES = {
+
+class CategoryDefinition(TypedDict):
+    num: str
+    subcategories: dict[str, str]
+
+
+CATEGORIES: dict[str, CategoryDefinition] = {
     "factbook": {
         "num": "1",
         "subcategories": {
@@ -65,6 +72,13 @@ def fix_dispatch_text(text: str) -> str:
     return unescape(text.encode("latin-1", "xmlcharrefreplace").decode("latin-1"))
 
 
+def get_tag_string(soup: BeautifulSoup, name: str) -> str | None:
+    tag = soup.find(name)
+    if tag is None:
+        return None
+    return tag.string
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -95,14 +109,17 @@ class APIRequester:
         except (FileNotFoundError, PermissionError, json.JSONDecodeError) as e:
             logger.warning("Failed to read authentification: " + str(e))
 
-    def load_auth(self):
+    def load_auth(self) -> None:
         with open(self.credential_file) as f:
             self.auth = json.load(f)
 
     def make_request(self, params: dict[str, str] | str) -> requests.Response:
-        headers = {}
-        if "nation" in params:
-            headers["X-Autologin"] = self.auth.get(params["nation"])
+        headers: dict[str, str] = {}
+        nation = params["nation"] if isinstance(params, dict) else None
+        if nation is not None:
+            autologin = self.auth.get(nation)
+            if autologin is not None:
+                headers["X-Autologin"] = autologin
 
         res = self.session.get(self.api_url, params=params, headers=headers)
         logger.debug(res.request)
@@ -110,7 +127,10 @@ class APIRequester:
         if res.status_code == 401 or res.status_code == 403:
             try:
                 self.load_auth()
-                headers["X-Autologin"] = self.auth.get(params["nation"])
+                if nation is not None:
+                    autologin = self.auth.get(nation)
+                    if autologin is not None:
+                        headers["X-Autologin"] = autologin
                 res = self.session.get(self.api_url, params=params, headers=headers)
             except (FileNotFoundError, PermissionError, json.JSONDecodeError) as e:
                 logger.error("Failed to read authentification: " + str(e))
@@ -132,10 +152,11 @@ class APIRequester:
 
         bs = BeautifulSoup(res.text, "xml")
         logger.debug(bs)
-        if bs.find("NATIONS") is None:
+        nations = get_tag_string(bs, "NATIONS")
+        if nations is None:
             raise ValueError("Invalid nation list!")
 
-        return {s.strip() for s in bs.find("NATIONS").string.split(":")}
+        return {s.strip() for s in nations.split(":")}
 
     def get_dispatch(self, d_id: int | str) -> Dispatch:
         logger.info(f"Fetching dispatch {d_id}...")
@@ -146,26 +167,31 @@ class APIRequester:
         bs = BeautifulSoup(res.text, "xml")
         logger.debug(bs)
 
-        if bs.find("TITLE") is None:
+        title = get_tag_string(bs, "TITLE")
+        text = get_tag_string(bs, "TEXT")
+        if title is None or text is None:
             raise ValueError(f"Invalid dispatch {d_id} -- was this perhaps deleted?")
 
         dis = Dispatch(
             d_id=d_id,
-            title=fix_dispatch_text(bs.find("TITLE").string),
-            text=fix_dispatch_text(bs.find("TEXT").string),
+            title=fix_dispatch_text(title),
+            text=fix_dispatch_text(text),
         )
-        cat = bs.find("CATEGORY").string.lower()
-        subcat = bs.find("SUBCATEGORY").string.lower()
-        dis.cat, dis.subcat = lookup_catnumber(cat, subcat)
+        dis.cat, dis.subcat = lookup_catnumber(
+            get_tag_string(bs, "CATEGORY") or "",
+            get_tag_string(bs, "SUBCATEGORY") or "",
+        )
 
         return dis
 
-    def edit_dispatch(self, dis: Dispatch, nation: str) -> str:
+    def edit_dispatch(self, dis: Dispatch, nation: str) -> str | int:
+        if dis.d_id is None:
+            raise RuntimeError("Dispatch has no ID to edit!")
         logger.info(f"Editing dispatch {dis.d_id}...")
         params = {
             "c": "dispatch",
             "dispatch": "edit",
-            "dispatchid": dis.d_id,
+            "dispatchid": str(dis.d_id),
             "title": dis.title,
             "category": dis.cat,
             "subcategory": dis.subcat,
@@ -176,10 +202,9 @@ class APIRequester:
         if res.status_code >= 400:
             raise RuntimeError("Failed to edit dispatch!")
 
-        try:
-            token = BeautifulSoup(res.text, "xml").find("SUCCESS").string
-        except Exception as e:
-            raise RuntimeError(f"Token parsing error: {e} (most likely permission error)") from e
+        token = get_tag_string(BeautifulSoup(res.text, "xml"), "SUCCESS")
+        if token is None:
+            raise RuntimeError("Token parsing error (most likely permission error)")
 
         res = self.make_request(params | {"mode": "execute", "token": token})
         if res.status_code >= 400:
@@ -189,7 +214,7 @@ class APIRequester:
         return dis.d_id
 
     def create_dispatch(self, dis: Dispatch, nation: str) -> str:
-        logger.info(f"Editing dispatch {dis.d_id}...")
+        logger.info("Creating dispatch...")
         params = {
             "c": "dispatch",
             "dispatch": "add",
@@ -203,21 +228,19 @@ class APIRequester:
         if res.status_code >= 400:
             raise RuntimeError("Failed to add dispatch!")
 
-        try:
-            token = BeautifulSoup(res.text, "xml").find("SUCCESS").string
-        except Exception as e:
-            raise RuntimeError(f"Token parsing error: {e} (most likely permission error)") from e
+        token = get_tag_string(BeautifulSoup(res.text, "xml"), "SUCCESS")
+        if token is None:
+            raise RuntimeError("Token parsing error (most likely permission error)")
 
         res = self.make_request(params | {"mode": "execute", "token": token})
         if res.status_code >= 400:
             raise RuntimeError("Failed to add dispatch!")
 
-        try:
-            text = BeautifulSoup(res.text, "xml").find("SUCCESS").string
-        except Exception as e:
-            raise RuntimeError(f"Did not get a SUCCESS tag on dispatch creation: {e}") from e
+        success = get_tag_string(BeautifulSoup(res.text, "xml"), "SUCCESS")
+        if success is None:
+            raise RuntimeError("Did not get a SUCCESS tag on dispatch creation")
 
-        match = ID_PATTERN.search(text)
+        match = ID_PATTERN.search(success)
         if match is None:
             raise RuntimeError("Failed to get ID from returned SUCCESS tag!")
 

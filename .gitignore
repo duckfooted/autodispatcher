@@ -1,4 +1,5 @@
 .vscode
+*-dev.txt
 
 # Python
 __pycache__/

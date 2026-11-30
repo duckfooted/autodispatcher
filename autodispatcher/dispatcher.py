@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import Enum, auto
 from tempfile import mkstemp
+from typing import Any
 
 from requests import RequestException
 
@@ -25,7 +26,7 @@ class RunResult(Enum):
     SKIP = auto()
 
 
-def write_atomic(path: str, data, write_func: Callable):
+def write_atomic(path: str, data: Any, write_func: Callable[[Any, Any], None]) -> None:
     tmp_fd, tmp_path = mkstemp(suffix=".tmp", dir=os.path.dirname(path), text=True)
     try:
         with os.fdopen(tmp_fd, "w") as f:
@@ -71,20 +72,17 @@ def load_state(statepath: str) -> dict[str, StateEntry]:
     return state
 
 
-def save_state(statepath: str, state: dict[str, StateEntry]):
-    payload = {
-        "state": {
-            d_id: {
-                "content_hash": entry.content_hash,
-                "last_pushed": entry.last_pushed.isoformat(),
-            }
-            for d_id, entry in sorted(state.items())
-        },
-    }
+def save_state(statepath: str, state: dict[str, StateEntry]) -> None:
+    entries: dict[str, dict[str, str]] = {}
     for d_id, entry in sorted(state.items()):
+        payload_entry = {
+            "content_hash": entry.content_hash,
+            "last_pushed": entry.last_pushed.isoformat(),
+        }
         if entry.id_ is not None:
-            payload["state"][d_id]["id"] = entry.id_
-    write_atomic(statepath, payload, lambda file, data: json.dump(data, file))
+            payload_entry["id"] = entry.id_
+        entries[d_id] = payload_entry
+    write_atomic(statepath, {"state": entries}, lambda file, data: json.dump(data, file))
 
 
 def compute_content_hash(content: str) -> str:
@@ -100,7 +98,7 @@ class AutoDispatcher:
 
     generated_data: dict[tuple[str, RequiresData], bool]
 
-    def __init__(self, config: AppConfig):
+    def __init__(self, config: AppConfig) -> None:
         self.config = config
         self.renderer = TemplateRenderer(config.templates_directory, {})
         self.requester = APIRequester(config)
@@ -137,12 +135,12 @@ class AutoDispatcher:
 
         return {"total": new_nations, "new": new_nations - old_nations, "gone": old_nations - new_nations}
 
-    def run(self, dry_run: bool):
+    def run(self, dry_run: bool) -> None:
         state = load_state(self.config.state_path)
         now = datetime.now(UTC)
 
         results: dict[RunResult, int] = dict.fromkeys(RunResult, 0)
-        extra_context = {}
+        extra_context: dict[str, dict[str, dict[str, set[str]]]] = {}
 
         for file in get_dispatches(self.config.dispatch_directory):
             file = os.path.join(self.config.dispatch_directory, file)
@@ -213,6 +211,7 @@ class AutoDispatcher:
                 dispatchJob.push_mode == PushMode.ON_CHANGE
                 and dispatch_state is None
                 and dispatchJob.compare_initial_text
+                and dispatchJob.id is not None
             ):
                 try:
                     current_hash = compute_content_hash(self.requester.get_dispatch(dispatchJob.id).text)

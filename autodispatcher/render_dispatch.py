@@ -1,7 +1,7 @@
 import logging
 import re
 import tomllib
-from collections.abc import Iterable
+from collections.abc import Iterator, Sequence
 from glob import glob
 from math import ceil
 
@@ -14,11 +14,11 @@ logger = logging.getLogger(__name__)
 DURATION_PATTERN = re.compile(r"^(\d+)([hd])$")
 
 
-def get_dispatches(folder: str):
+def get_dispatches(folder: str) -> Iterator[str]:
     yield from glob("*.toml", root_dir=folder)
 
 
-def parse_interval(string: str) -> int | None:
+def parse_interval(string: str) -> int:
     match = DURATION_PATTERN.match(string.strip().lower())
     if match and int(match.group(1)) > 0:
         return int(match.group(1)) * (24 if match.group(2) == "d" else 1)
@@ -32,11 +32,20 @@ def load_dispatch(filename: str) -> DispatchJob:
 
     if "template" not in dispatch_data:
         raise ValueError("Template unconfigured!")
+    if "title" not in dispatch_data:
+        raise ValueError("Title unconfigured!")
+
+    template = dispatch_data["template"]
+    title = dispatch_data["title"]
+    if not isinstance(template, str):
+        raise ValueError("Template must be a string!")
+    if not isinstance(title, str):
+        raise ValueError("Title must be a string!")
 
     data = DispatchJob(
         id=dispatch_data.get("id"),
-        title=dispatch_data.get("title"),
-        template=dispatch_data.get("template"),
+        title=title,
+        template=template,
         nation=dispatch_data.get("nation"),
         region=dispatch_data.get("region"),
         compare_initial_text=dispatch_data.get("compare_initial_text", False),
@@ -86,7 +95,7 @@ def fmt_mask_link(link: str, name: str) -> str:
     return f"[url={link}]{name}[/url]"
 
 
-def fmt_table(values: Iterable[str], cols: int = 5, header: bool = True) -> str:
+def fmt_table(values: Sequence[str], cols: int = 5, header: bool = True) -> str:
     if len(values) == 0:
         return ""
 
@@ -97,7 +106,7 @@ def fmt_table(values: Iterable[str], cols: int = 5, header: bool = True) -> str:
     return res + "[/table]"
 
 
-def fmt_nation_table(values: Iterable[str], cols: int = 5, plain: bool = True, flags: bool = False):
+def fmt_nation_table(values: Sequence[str], cols: int = 5, plain: bool = True, flags: bool = False) -> str:
     if len(values) == 0:
         return ""
 
@@ -117,7 +126,7 @@ class TemplateRenderer:
     env: Environment
     context: dict
 
-    def __init__(self, template_dir: str, context: dict):
+    def __init__(self, template_dir: str, context: dict) -> None:
         self.env = Environment(loader=FileSystemLoader(template_dir), autoescape=select_autoescape())
         self.context = context
 

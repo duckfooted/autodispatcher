@@ -80,7 +80,7 @@ Each `*.toml` file in `/var/lib/autodispatcher/jobs` is one dispatch job:
 template = "template_name.tmpl"   # required, relative to /var/lib/autodispatcher/templates
 
 id = 1234                         # optional: dispatches without ID are created first (barely tested, do at own risk)
-title = "Dispatch title"          # technically optional, should probably be required really...
+title = "Dispatch title"          # required
 category = "bulletin"
 subcategory = "news"              # optional: default is bulletin -> news
 
@@ -98,7 +98,7 @@ Templates are Jinja2 files under `/var/lib/autodispatcher/templates`. Undefined
 variables abort the render of that job instead of producing an empty
 payload.
 
-A job with the default `push = "on_change"` is only pushed when its text
+A job with the default `push_mode = "on_change"` is only pushed when its text
 changed since the last successful push.
 
 Setting `requires = "nations"` makes the dispatcher pull nation data for the specified 
@@ -112,7 +112,7 @@ because I believe this to be a very reasonable restriction. Just don't.)
 
 ### Push intervals
 
-`interval = "<N><unit>"` (units `h`, `d`, e.g. `"24h"`, `"7d"`) limits a `push = "always"` job to one push per interval:
+`interval = "<N><unit>"` (units `h`, `d`, e.g. `"24h"`, `"7d"`) limits a `push_mode = "always"` job to one push per interval:
 
 - a job that was never pushed is due immediately;
 - after a successful push, further passes skip it (`not due`) until the
@@ -125,9 +125,9 @@ because I believe this to be a very reasonable restriction. Just don't.)
 - if lateness due to jitter is unacceptable, specify a smaller interval
   than timer cadence.
 
-The interval has no effect on `push = "on_change"` jobs: changes still push
+The interval has no effect on `push_mode = "on_change"` jobs: changes still push
 on the next pass, unchanged jobs are still skipped. A daily update is
-therefore `push = "always"` with `interval = "24h"`.
+therefore `push_mode = "always"` with `interval = "24h"`.
 
 ### Template variables
 
