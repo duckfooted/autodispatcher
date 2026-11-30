@@ -10,21 +10,6 @@ import requests
 from urllib3.util import Retry
 
 
-def escape_string(value: str) -> str:
-    pieces = ['"']
-    for character in value:
-        if character == '"':
-            pieces.append('\\"')
-        elif character == "\\":
-            pieces.append("\\\\")
-        elif ord(character) < 0x20 or ord(character) == 0x7F:
-            pieces.append(f"\\u{ord(character):04X}")
-        else:
-            pieces.append(character)
-    pieces.append('"')
-    return "".join(pieces)
-
-
 def prompt_credentials(current_username: str, attempts: int = 3) -> tuple[str, str] | None:
     for _ in range(attempts):
         try:
