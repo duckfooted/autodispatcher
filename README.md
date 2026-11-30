@@ -74,7 +74,7 @@ In general, the credentials file should only be accessible to root.
 
 ## Writing jobs
 
-Each `*.toml` file in `/var/lib/autodispatcher/jobs` is one dispatch job:
+Each `*.toml` file in `/var/lib/autodispatcher/dispatches` is one dispatch job:
 
 ```toml
 template = "template_name.tmpl"   # required, relative to /var/lib/autodispatcher/templates
