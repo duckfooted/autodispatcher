@@ -120,7 +120,7 @@ class APIRequester:
 
     def make_request(self, params: dict[str, str] | str) -> requests.Response:
         headers: dict[str, str] = {}
-        nation = params["nation"] if isinstance(params, dict) else None
+        nation = params.get("nation") if isinstance(params, dict) else None
         if nation is not None:
             autologin = self.auth.get(nation)
             if autologin is not None:

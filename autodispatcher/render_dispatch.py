@@ -60,7 +60,7 @@ def load_dispatch(filename: str) -> DispatchJob:
         logger.warning(f"Unknown push mode {dispatch_data['push_mode']}, defaulting to on_change")
 
     if "requires" in dispatch_data and "nations" in dispatch_data["requires"]:
-        data.requires |= RequiresData.NATIONS
+        data.requires = RequiresData.NATIONS
 
     if "interval" in dispatch_data:
         try:
