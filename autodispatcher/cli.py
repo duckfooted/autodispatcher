@@ -29,6 +29,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Enable debug logging.",
     )
+    parser.add_argument("--fail-on-error", action="store_true", help="Exit with non-zero code if any jobs failed")
     return parser.parse_args(argv)
 
 
@@ -43,7 +44,10 @@ def main() -> None:
 
     dispatcher = AutoDispatcher(config)
     try:
-        dispatcher.run(args.dry_run)
+        all_succeeded = dispatcher.run(args.dry_run)
     except Exception as e:
         logger.exception(f"Run failed: {e}")
-        sys.exit(1)
+        sys.exit(2)
+
+    if args.fail_on_error and not all_succeeded:
+        sys.exit(3)

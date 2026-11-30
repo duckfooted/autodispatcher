@@ -64,11 +64,14 @@ def load_state(statepath: str) -> dict[str, StateEntry]:
     state: dict[str, StateEntry] = {}
     for name, raw_entry in data.get("state", {}).items():
         name = str(name)
-        state[name] = StateEntry(
-            raw_entry["content_hash"],
-            datetime.fromisoformat(raw_entry["last_pushed"]).astimezone(UTC),
-            raw_entry.get("id"),
-        )
+        try:
+            state[name] = StateEntry(
+                raw_entry["content_hash"],
+                datetime.fromisoformat(raw_entry["last_pushed"]).astimezone(UTC),
+                raw_entry.get("id"),
+            )
+        except (KeyError, TypeError, ValueError) as e:
+            logger.warning(f"Failed to parse state of {name}: {e}")
     return state
 
 
@@ -135,7 +138,7 @@ class AutoDispatcher:
 
         return {"total": new_nations, "new": new_nations - old_nations, "gone": old_nations - new_nations}
 
-    def run(self, dry_run: bool) -> None:
+    def run(self, dry_run: bool) -> bool:
         state = load_state(self.config.state_path)
         now = datetime.now(UTC)
 
@@ -147,7 +150,7 @@ class AutoDispatcher:
             logger.info(f"Loading {file}")
             try:
                 dispatchJob = load_dispatch(file)
-            except (ValueError, NotImplementedError) as e:
+            except (ValueError, TypeError) as e:
                 logger.error(f"Could not load dispatch {file}: {e}")
                 results[RunResult.FAIL] += 1
                 continue
@@ -277,3 +280,5 @@ class AutoDispatcher:
         logger.debug(f"State: {state}")
 
         save_state(self.config.state_path, state)
+
+        return results[RunResult.FAIL] == 0
