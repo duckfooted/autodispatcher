@@ -230,7 +230,7 @@ def test_run_compare_initial_text_skips_when_identical(app_config):
     requester = FakeRequester()
     requester.dispatch_text = "body"
     make_dispatcher(app_config, requester).run()
-    assert requester.get_dispatch_calls == [42]
+    assert requester.get_dispatch_calls == ["42"]
     assert requester.edits == []
     assert load_state(app_config.state_path)["job.toml"].content_hash == (compute_content_hash("body"))
 
@@ -243,7 +243,7 @@ def test_run_compare_initial_text_pushes_when_different(app_config):
     requester = FakeRequester()
     requester.dispatch_text = "different live text"
     make_dispatcher(app_config, requester).run()
-    assert requester.get_dispatch_calls == [42]
+    assert requester.get_dispatch_calls == ["42"]
     assert len(requester.edits) == 1
 
 
@@ -450,7 +450,7 @@ def test_run_dry_run_pushes_performs_compare_fetch(app_config):
     requester.dispatch_text = "body"
     succeeded = make_dispatcher(app_config, requester).run(DryRunMode.NO_PUSH)
     assert succeeded
-    assert requester.get_dispatch_calls == [42]
+    assert requester.get_dispatch_calls == ["42"]
     assert requester.edits == [] and requester.creates == []
     assert load_state(app_config.state_path)["job.toml"].content_hash == (compute_content_hash("body"))
 

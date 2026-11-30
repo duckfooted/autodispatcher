@@ -13,17 +13,42 @@ logger = logging.getLogger(__name__)
 
 DURATION_PATTERN = re.compile(r"^(\d+)([hd])$")
 
+KNOWN_KEYS = {
+    "template",
+    "title",
+    "id",
+    "category",
+    "subcategory",
+    "nation",
+    "region",
+    "requires",
+    "push_mode",
+    "compare_initial_text",
+    "interval",
+}
+
 
 def get_dispatches(folder: str) -> Iterator[str]:
     yield from glob("*.toml", root_dir=folder)
 
 
 def parse_interval(string: str) -> int:
+    if not isinstance(string, str):
+        raise ValueError(f"'interval' must be a duration like '24h' or '7d', got {string}")
     match = DURATION_PATTERN.match(string.strip().lower())
     if match and int(match.group(1)) > 0:
         return int(match.group(1)) * (24 if match.group(2) == "d" else 1)
 
     raise ValueError(f"'interval' must be a duration like '24h' or '7d', got {string}")
+
+
+def parse_id(value: object) -> str:
+    if isinstance(value, bool) or not isinstance(value, int | str):
+        raise ValueError("id must be a positive integer!")
+    text = str(value).strip()
+    if not (text.isdigit() and int(text) > 0):
+        raise ValueError("id must be a positive integer!")
+    return text
 
 
 def load_dispatch(filename: str) -> DispatchJob:
@@ -42,25 +67,42 @@ def load_dispatch(filename: str) -> DispatchJob:
     if not isinstance(title, str):
         raise ValueError("Title must be a string!")
 
+    for key in sorted(dispatch_data.keys() - KNOWN_KEYS):
+        logger.warning(f"Unknown key {key!r} in {filename}; ignored")
+
     data = DispatchJob(
-        id=dispatch_data.get("id"),
+        id=parse_id(dispatch_data["id"]) if "id" in dispatch_data else None,
         title=title,
         template=template,
         nation=dispatch_data.get("nation"),
         region=dispatch_data.get("region"),
         compare_initial_text=dispatch_data.get("compare_initial_text", False),
     )
+    if not isinstance(data.compare_initial_text, bool):
+        raise ValueError("compare_initial_text must be a boolean!")
 
     if "category" in dispatch_data and "subcategory" in dispatch_data:
-        data.category = (dispatch_data["category"], dispatch_data["subcategory"])
+        category = dispatch_data.get("category")
+        subcategory = dispatch_data.get("subcategory")
+        if not isinstance(category, str) or not isinstance(subcategory, str):
+            raise ValueError("category and subcategory must be strings!")
+        data.category = (category, subcategory)
 
-    if dispatch_data.get("push_mode") == PushMode.ALWAYS.value:
-        data.push_mode = PushMode.ALWAYS
-    elif "push_mode" in dispatch_data and dispatch_data["push_mode"] not in PushMode:
-        logger.warning(f"Unknown push mode {dispatch_data['push_mode']}, defaulting to on_change")
+    push_mode = dispatch_data.get("push_mode")
+    if push_mode is not None:
+        if not isinstance(push_mode, str):
+            raise ValueError("push_mode must be a string!")
+        if push_mode == PushMode.ALWAYS.value:
+            data.push_mode = PushMode.ALWAYS
+        elif push_mode not in PushMode:
+            logger.warning(f"Unknown push mode {push_mode}, defaulting to on_change")
 
-    if "requires" in dispatch_data and "nations" in dispatch_data["requires"]:
-        data.requires = RequiresData.NATIONS
+    if "requires" in dispatch_data:
+        requires = dispatch_data["requires"]
+        if not isinstance(requires, str):
+            raise ValueError("requires must be a string!")
+        if "nations" in requires:
+            data.requires = RequiresData.NATIONS
 
     if "interval" in dispatch_data:
         try:

@@ -133,10 +133,48 @@ def test_load_dispatch_passthrough_fields(tmp_path):
         + "compare_initial_text = true\n"
     )
     job = load_dispatch(write_job(tmp_path, body))
-    assert job.id == 1234
+    assert job.id == "1234"
     assert job.nation == "testlandia"
     assert job.region == "testregionia"
     assert job.compare_initial_text is True
+
+
+@pytest.mark.parametrize("snippet", ['id = "abc"', "id = true", "id = 1.5", "id = -5", "id = 0", 'id = ""'])
+def test_load_dispatch_invalid_id_rejected(tmp_path, snippet):
+    with pytest.raises(ValueError, match="id must be a positive integer"):
+        load_dispatch(write_job(tmp_path, BASE_JOB + snippet + "\n"))
+
+
+def test_load_dispatch_string_id_accepted(tmp_path):
+    job = load_dispatch(write_job(tmp_path, BASE_JOB + 'id = "4242"\n'))
+    assert job.id == "4242"
+
+
+def test_load_dispatch_warns_on_unknown_keys(tmp_path, caplog):
+    job = load_dispatch(write_job(tmp_path, BASE_JOB + 'pus_mode = "always"\n'))
+    assert "Unknown key 'pus_mode'" in caplog.text
+    assert job.push_mode == PushMode.ON_CHANGE  # typo did not silently enable "always"
+
+
+@pytest.mark.parametrize(
+    ("snippet", "match"),
+    [
+        ('category = 5\nsubcategory = "history"\n', "category and subcategory must be strings"),
+        ('category = "factbook"\nsubcategory = 5\n', "category and subcategory must be strings"),
+        ("push_mode = 5\n", "push_mode must be a string"),
+        ("requires = 5\n", "requires must be a string"),
+        ('compare_initial_text = "yes"\n', "compare_initial_text must be a boolean"),
+    ],
+)
+def test_load_dispatch_invalid_types_rejected(tmp_path, snippet, match):
+    with pytest.raises(ValueError, match=match):
+        load_dispatch(write_job(tmp_path, BASE_JOB + snippet))
+
+
+def test_load_dispatch_non_string_interval_warns_and_defaults(tmp_path, caplog):
+    job = load_dispatch(write_job(tmp_path, BASE_JOB + "interval = 5\n"))
+    assert job.interval_hours == 24
+    assert "Failed to parse interval" in caplog.text
 
 
 # --- fmt_* helpers
