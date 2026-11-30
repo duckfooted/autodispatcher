@@ -78,16 +78,16 @@ def test_compute_content_hash_is_deterministic():
 def test_state_round_trip_with_id(tmp_path):
     entry = StateEntry("hash1", datetime(2026, 1, 1, 12, 0, tzinfo=UTC), "42")
     path = str(tmp_path / "state.json")
-    save_state(path, {"/job.toml": entry})
-    assert load_state(path)["/job.toml"] == entry
+    save_state(path, {"job.toml": entry})
+    assert load_state(path)["job.toml"] == entry
 
 
 def test_state_round_trip_without_id(tmp_path):
     entry = StateEntry("hash1", datetime(2026, 1, 1, 12, 0, tzinfo=UTC))
     path = str(tmp_path / "state.json")
-    save_state(path, {"/job.toml": entry})
+    save_state(path, {"job.toml": entry})
     loaded = load_state(path)
-    assert loaded["/job.toml"].id_ is None
+    assert loaded["job.toml"].id_ is None
 
 
 def test_load_state_missing_file(tmp_path):
@@ -104,33 +104,51 @@ def test_load_state_malformed_json_warns(tmp_path, caplog):
 def test_load_state_aware_timestamps_pass_through(tmp_path):
     entry = StateEntry("h", datetime(2026, 6, 1, 12, 0, tzinfo=UTC), "7")
     path = str(tmp_path / "state.json")
-    save_state(path, {"/j.toml": entry})
+    save_state(path, {"j.toml": entry})
     loaded = load_state(path)
-    assert loaded["/j.toml"].last_pushed.utcoffset() == timedelta(0)
-    assert loaded["/j.toml"] == entry
+    assert loaded["j.toml"].last_pushed.utcoffset() == timedelta(0)
+    assert loaded["j.toml"] == entry
 
 
 def test_load_state_migrates_legacy_naive_timestamps_utc(tmp_path, monkeypatch):
     path = tmp_path / "state.json"
-    path.write_text(json.dumps({"state": {"/j.toml": {"content_hash": "h", "last_pushed": "2026-11-30T09:00:00"}}}))
+    path.write_text(json.dumps({"state": {"j.toml": {"content_hash": "h", "last_pushed": "2026-11-30T09:00:00"}}}))
     monkeypatch.setenv("TZ", "UTC0")
     time.tzset()
     try:
-        assert load_state(str(path))["/j.toml"].last_pushed == datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
+        assert load_state(str(path))["j.toml"].last_pushed == datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
     finally:
         time.tzset()
 
 
 def test_load_state_migrates_legacy_naive_timestamps_offset(tmp_path, monkeypatch):
     path = tmp_path / "state.json"
-    path.write_text(json.dumps({"state": {"/j.toml": {"content_hash": "h", "last_pushed": "2026-11-30T09:00:00"}}}))
+    path.write_text(json.dumps({"state": {"j.toml": {"content_hash": "h", "last_pushed": "2026-11-30T09:00:00"}}}))
     monkeypatch.setenv("TZ", "XXX-9")  # POSIX TZ: UTC+9
     time.tzset()
     try:
         expected = datetime(2026, 11, 30, 9, 0, tzinfo=timezone(timedelta(hours=9))).astimezone(UTC)
-        assert load_state(str(path))["/j.toml"].last_pushed == expected
+        assert load_state(str(path))["j.toml"].last_pushed == expected
     finally:
         time.tzset()
+
+
+def test_load_state_migrates_absolute_path_keys(tmp_path):
+    path = tmp_path / "state.json"
+    path.write_text(
+        json.dumps(
+            {
+                "state": {
+                    "/var/lib/autodispatcher/dispatches/job.toml": {
+                        "content_hash": "h",
+                        "last_pushed": "2026-11-30T09:00:00+00:00",
+                        "id": "42",
+                    }
+                }
+            }
+        )
+    )
+    assert load_state(str(path))["job.toml"] == StateEntry("h", datetime(2026, 11, 30, 9, 0, tzinfo=UTC), "42")
 
 
 # --- write_atomic
@@ -165,7 +183,7 @@ def test_run_always_mode_skips_inside_interval(app_config):
     )
     requester = FakeRequester()
     state_path = app_config.state_path
-    job_path = str(Path(app_config.dispatch_directory) / "job.toml")
+    job_path = "job.toml"
     save_state(state_path, {job_path: StateEntry("x", datetime.now(UTC) - timedelta(hours=1))})
     make_dispatcher(app_config, requester).run()
     assert requester.edits == [] and requester.creates == []
@@ -173,7 +191,7 @@ def test_run_always_mode_skips_inside_interval(app_config):
 
 def test_run_always_mode_pushes_after_interval(app_config):
     template = write_template(app_config, "t.tmpl", "body")
-    job_path = str(Path(app_config.dispatch_directory, "job.toml"))
+    job_path = "job.toml"
     Path(app_config.dispatch_directory, "job.toml").write_text(
         f'template = "{template}"\ntitle = "T"\npush_mode = "always"\ninterval = "24h"\n'
     )
@@ -185,7 +203,7 @@ def test_run_always_mode_pushes_after_interval(app_config):
 
 def test_run_on_change_skips_unchanged(app_config):
     template = write_template(app_config, "t.tmpl", "body")
-    job_path = str(Path(app_config.dispatch_directory, "job.toml"))
+    job_path = "job.toml"
     Path(app_config.dispatch_directory, "job.toml").write_text(f'template = "{template}"\ntitle = "T"\n')
     requester = FakeRequester()
     save_state(app_config.state_path, {job_path: StateEntry(compute_content_hash("body"), datetime.now(UTC))})
@@ -195,7 +213,7 @@ def test_run_on_change_skips_unchanged(app_config):
 
 def test_run_on_change_pushes_when_changed(app_config):
     template = write_template(app_config, "t.tmpl", "body")
-    job_path = str(Path(app_config.dispatch_directory, "job.toml"))
+    job_path = "job.toml"
     Path(app_config.dispatch_directory, "job.toml").write_text(f'template = "{template}"\ntitle = "T"\n')
     requester = FakeRequester()
     save_state(app_config.state_path, {job_path: StateEntry("stale-hash", datetime.now(UTC), "42")})
@@ -214,9 +232,7 @@ def test_run_compare_initial_text_skips_when_identical(app_config):
     make_dispatcher(app_config, requester).run()
     assert requester.get_dispatch_calls == [42]
     assert requester.edits == []
-    assert load_state(app_config.state_path)[str(Path(app_config.dispatch_directory, "job.toml"))].content_hash == (
-        compute_content_hash("body")
-    )
+    assert load_state(app_config.state_path)["job.toml"].content_hash == (compute_content_hash("body"))
 
 
 def test_run_compare_initial_text_pushes_when_different(app_config):
@@ -244,7 +260,7 @@ def test_run_compare_initial_text_without_id_does_not_fetch(app_config):
 
 def test_run_creates_when_no_id(app_config):
     template = write_template(app_config, "t.tmpl", "body")
-    job_path = str(Path(app_config.dispatch_directory, "job.toml"))
+    job_path = "job.toml"
     Path(app_config.dispatch_directory, "job.toml").write_text(f'template = "{template}"\ntitle = "T"\n')
     requester = FakeRequester()
     make_dispatcher(app_config, requester).run()
@@ -254,7 +270,7 @@ def test_run_creates_when_no_id(app_config):
 
 def test_run_reuses_id_from_state(app_config):
     template = write_template(app_config, "t.tmpl", "new body")
-    job_path = str(Path(app_config.dispatch_directory, "job.toml"))
+    job_path = "job.toml"
     Path(app_config.dispatch_directory, "job.toml").write_text(f'template = "{template}"\ntitle = "T"\n')
     requester = FakeRequester()
     save_state(app_config.state_path, {job_path: StateEntry("stale", datetime.now(UTC), "42")})
@@ -436,9 +452,7 @@ def test_run_dry_run_pushes_performs_compare_fetch(app_config):
     assert succeeded
     assert requester.get_dispatch_calls == [42]
     assert requester.edits == [] and requester.creates == []
-    assert load_state(app_config.state_path)[str(Path(app_config.dispatch_directory, "job.toml"))].content_hash == (
-        compute_content_hash("body")
-    )
+    assert load_state(app_config.state_path)["job.toml"].content_hash == (compute_content_hash("body"))
 
 
 def test_run_applies_default_nation(app_config):

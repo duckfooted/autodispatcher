@@ -70,6 +70,9 @@ def load_state(statepath: str) -> dict[str, StateEntry]:
     state: dict[str, StateEntry] = {}
     for name, raw_entry in data.get("state", {}).items():
         name = str(name)
+        if "/" in name:
+            logger.debug(f"Migrating state key {name} to its basename")
+            name = os.path.basename(name)
         try:
             state[name] = StateEntry(
                 raw_entry["content_hash"],
@@ -158,6 +161,7 @@ class AutoDispatcher:
 
         for file in get_dispatches(self.config.dispatch_directory):
             file = os.path.join(self.config.dispatch_directory, file)
+            state_key = os.path.basename(file)
             logger.info(f"Loading {file}")
             try:
                 dispatchJob = load_dispatch(file)
@@ -173,7 +177,7 @@ class AutoDispatcher:
 
             logger.debug(f"Job: {dispatchJob}")
 
-            dispatch_state = state.get(file)
+            dispatch_state = state.get(state_key)
             logger.debug(f"State: {dispatch_state}")
             if (
                 dispatchJob.push_mode == PushMode.ALWAYS
@@ -243,8 +247,8 @@ class AutoDispatcher:
                 and dispatch_state.content_hash == content_hash
             ):
                 logger.info("Hash has not changed, no update needed")
-                if file not in state:
-                    state[file] = dispatch_state
+                if state_key not in state:
+                    state[state_key] = dispatch_state
                 results[RunResult.SKIP] += 1
                 continue
 
@@ -257,7 +261,7 @@ class AutoDispatcher:
             if not no_push and dispatchJob.id is not None:
                 try:
                     self.requester.edit_dispatch(dispatch, dispatchJob.nation)
-                    state[file] = StateEntry(
+                    state[state_key] = StateEntry(
                         content_hash, now, dispatch_state.id_ if dispatch_state is not None else None
                     )
                 except (RuntimeError, RequestException) as e:
@@ -269,7 +273,7 @@ class AutoDispatcher:
                 logger.warning(f"Dispatch {file} has no ID, trying to create instead of editing")
                 try:
                     new_id = self.requester.create_dispatch(dispatch, dispatchJob.nation)
-                    state[file] = StateEntry(content_hash, now, new_id)
+                    state[state_key] = StateEntry(content_hash, now, new_id)
                 except (RuntimeError, RequestException) as e:
                     reason = redact_token(str(e))
                     logger.error(f"Failed to create dispatch for {dispatchJob.nation} ({file}): {reason}")
