@@ -5,7 +5,7 @@ from collections.abc import Iterator, Sequence
 from glob import glob
 from math import ceil
 
-from jinja2 import Environment, FileSystemLoader, select_autoescape
+from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from autodispatcher import DispatchJob, PushMode, RequiresData
 
@@ -127,7 +127,9 @@ class TemplateRenderer:
     context: dict
 
     def __init__(self, template_dir: str, context: dict) -> None:
-        self.env = Environment(loader=FileSystemLoader(template_dir), autoescape=select_autoescape())
+        self.env = Environment(
+            loader=FileSystemLoader(template_dir), autoescape=select_autoescape(), undefined=StrictUndefined
+        )
         self.context = context
 
         self.env.filters["nation"] = fmt_nation
