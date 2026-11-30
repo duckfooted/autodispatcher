@@ -6,7 +6,7 @@ import os
 import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from enum import Enum, auto
 from tempfile import mkstemp
 
@@ -64,7 +64,9 @@ def load_state(statepath: str) -> dict[str, StateEntry]:
     for name, raw_entry in data.get("state", {}).items():
         name = str(name)
         state[name] = StateEntry(
-            raw_entry["content_hash"], datetime.fromisoformat(raw_entry["last_pushed"]), raw_entry.get("id")
+            raw_entry["content_hash"],
+            datetime.fromisoformat(raw_entry["last_pushed"]).astimezone(UTC),
+            raw_entry.get("id"),
         )
     return state
 
@@ -137,7 +139,7 @@ class AutoDispatcher:
 
     def run(self, dry_run: bool):
         state = load_state(self.config.state_path)
-        now = datetime.now()
+        now = datetime.now(UTC)
 
         results: dict[RunResult, int] = dict.fromkeys(RunResult, 0)
         extra_context = {}
