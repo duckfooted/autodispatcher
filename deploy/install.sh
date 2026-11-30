@@ -130,3 +130,6 @@ systemctl list-timers autodispatcher.timer --no-pager || true
 echo "validate a pass without pushing:"
 echo "  sudo -u $SERVICE_USER $OPT_DIR/venv/bin/python -m autodispatcher \\"
 echo "      --config $ETC_DIR/config.toml --dry-run"
+echo "validate without any writes at all:"
+echo "  sudo -u $SERVICE_USER $OPT_DIR/venv/bin/python -m autodispatcher \\"
+echo "      --config $ETC_DIR/config.toml --dry-run=all"

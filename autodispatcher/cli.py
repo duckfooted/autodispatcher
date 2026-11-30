@@ -3,7 +3,7 @@ import logging
 import sys
 
 from autodispatcher.config import ConfigError, load_config
-from autodispatcher.dispatcher import AutoDispatcher
+from autodispatcher.dispatcher import AutoDispatcher, DryRunMode
 
 logger = logging.getLogger(__name__)
 
@@ -21,8 +21,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--dry-run",
-        action="store_true",
-        help="Render and validate all jobs without pushing anything.",
+        nargs="?",
+        const="pushes",
+        choices=["pushes", "all"],
+        help=(
+            "Validate without pushing: 'pushes' (default when given) still updates rosters and state, "
+            "'all' performs no writes and no optional API reads."
+        ),
     )
     parser.add_argument(
         "--verbose",
@@ -42,9 +47,15 @@ def main() -> None:
         logger.error(f"Config error: {e}")
         sys.exit(1)
 
+    dry_run = DryRunMode.NONE
+    if args.dry_run == "pushes":
+        dry_run = DryRunMode.NO_PUSH
+    elif args.dry_run == "all":
+        dry_run = DryRunMode.ALL
+
     dispatcher = AutoDispatcher(config)
     try:
-        all_succeeded = dispatcher.run(args.dry_run)
+        all_succeeded = dispatcher.run(dry_run)
     except Exception as e:
         logger.exception(f"Run failed: {e}")
         sys.exit(2)

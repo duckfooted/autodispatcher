@@ -26,6 +26,12 @@ class RunResult(Enum):
     SKIP = auto()
 
 
+class DryRunMode(Enum):
+    NONE = auto()
+    NO_PUSH = auto()
+    ALL = auto()
+
+
 def write_atomic(path: str, data: Any, write_func: Callable[[Any, Any], None]) -> None:
     tmp_fd, tmp_path = mkstemp(suffix=".tmp", dir=os.path.dirname(path), text=True)
     try:
@@ -114,7 +120,7 @@ class AutoDispatcher:
         except Exception:
             logger.warning(f"Could not load data.toml from {self.config.data_directory}")
 
-    def generate_nations(self, region: str) -> dict[str, set[str]]:
+    def generate_nations(self, region: str, isolate: bool = False) -> dict[str, set[str]]:
         try:
             new_nations = self.requester.get_nations(region)
         except (RuntimeError, ValueError, RequestException) as e:
@@ -127,8 +133,11 @@ class AutoDispatcher:
                 old_nations = {s.strip() for s in file.readlines()}
         except (FileNotFoundError, ValueError) as e:
             logger.error(f"Could not load previous nations: {e}")
-            logger.info("Saving new nations instead...")
-            write_atomic(path, new_nations, lambda f, d: f.writelines([f"{line}\n" for line in d]))
+            if isolate:
+                logger.info(f"dry run: would save roster baseline for {region}")
+            else:
+                logger.info("Saving new nations instead...")
+                write_atomic(path, new_nations, lambda f, d: f.writelines([f"{line}\n" for line in d]))
             return {}
 
         logger.info(
@@ -138,7 +147,9 @@ class AutoDispatcher:
 
         return {"total": new_nations, "new": new_nations - old_nations, "gone": old_nations - new_nations}
 
-    def run(self, dry_run: bool) -> bool:
+    def run(self, dry_run: DryRunMode = DryRunMode.NONE) -> bool:
+        no_push = dry_run is not DryRunMode.NONE
+        isolate = dry_run is DryRunMode.ALL
         state = load_state(self.config.state_path)
         now = datetime.now(UTC)
 
@@ -178,7 +189,7 @@ class AutoDispatcher:
                 (dispatchJob.region, RequiresData.NATIONS)
             ):
                 logger.info(f"Generating nation data for {dispatchJob.region}")
-                nation_data = self.generate_nations(dispatchJob.region)
+                nation_data = self.generate_nations(dispatchJob.region, isolate)
                 if not nation_data:
                     logger.error(f"Failed to generate necessary data for {file}!")
                     results[RunResult.FAIL] += 1
@@ -210,18 +221,21 @@ class AutoDispatcher:
             content_hash = compute_content_hash(text)
             logger.debug("Hash: " + content_hash)
 
-            if (
+            want_initial_compare = (
                 dispatchJob.push_mode == PushMode.ON_CHANGE
                 and dispatch_state is None
                 and dispatchJob.compare_initial_text
                 and dispatchJob.id is not None
-            ):
+            )
+            if want_initial_compare and not isolate and dispatchJob.id is not None:
                 try:
                     current_hash = compute_content_hash(self.requester.get_dispatch(dispatchJob.id).text)
                     logger.debug("Hash of pre-existing text: " + current_hash)
                     dispatch_state = StateEntry(current_hash, now)
                 except (RuntimeError, ValueError, RequestException):
                     logger.warning(f"Failed to fetch dispatch {dispatchJob.id}, cannot check current hash")
+            elif want_initial_compare:
+                logger.info(f"dry run: would fetch dispatch {dispatchJob.id} for comparison")
 
             if (
                 dispatchJob.push_mode == PushMode.ON_CHANGE
@@ -240,7 +254,7 @@ class AutoDispatcher:
             dispatch.cat, dispatch.subcat = lookup_catnumber(*dispatchJob.category)
             logger.debug(f"Generated dispatch: {dispatch}")
 
-            if not dry_run and dispatchJob.id is not None:
+            if not no_push and dispatchJob.id is not None:
                 try:
                     self.requester.edit_dispatch(dispatch, dispatchJob.nation)
                     state[file] = StateEntry(
@@ -251,7 +265,7 @@ class AutoDispatcher:
                     logger.error(f"Failed to edit dispatch {dispatchJob.id} ({dispatchJob.nation}, {file}): {reason}")
                     results[RunResult.FAIL] += 1
                     continue
-            elif not dry_run:
+            elif not no_push:
                 logger.warning(f"Dispatch {file} has no ID, trying to create instead of editing")
                 try:
                     new_id = self.requester.create_dispatch(dispatch, dispatchJob.nation)
@@ -262,14 +276,19 @@ class AutoDispatcher:
                     results[RunResult.FAIL] += 1
                     continue
             else:
-                logger.info(f"dry run: would edit dispatch {dispatchJob.id} {file}")
+                action = "create" if dispatchJob.id is None else "edit"
+                logger.info(f"dry run: would {action} dispatch {dispatchJob.id} {file}")
                 logger.info(f"dry run: would update state to: {StateEntry(content_hash, now)}")
 
             results[RunResult.SUCCESS] += 1
 
-            for func in writes_outstanding:
-                logger.debug("Performing outstanding data write...")
-                func()
+            if writes_outstanding:
+                if isolate:
+                    logger.info(f"dry run: would update {len(writes_outstanding)} roster baselines")
+                else:
+                    for func in writes_outstanding:
+                        logger.debug("Performing outstanding data write...")
+                        func()
 
         logger.info(
             "%d succeeded, %d skipped, %d failed",
@@ -279,6 +298,7 @@ class AutoDispatcher:
         )
         logger.debug(f"State: {state}")
 
-        save_state(self.config.state_path, state)
+        if not isolate:
+            save_state(self.config.state_path, state)
 
         return results[RunResult.FAIL] == 0
