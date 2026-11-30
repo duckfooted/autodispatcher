@@ -70,6 +70,7 @@ def redact_token(text: str) -> str:
 def lookup_catnumber(cat: str, subcat: str) -> tuple[str, str]:
     if cat in CATEGORIES and subcat in CATEGORIES[cat]["subcategories"]:
         return (CATEGORIES[cat]["num"], CATEGORIES[cat]["subcategories"][subcat])
+    logger.warning("Unknown (sub-)category, defaulting to bulletin -> news")
     return ("3", "315")
 
 
