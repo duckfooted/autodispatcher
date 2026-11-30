@@ -39,8 +39,7 @@ install -d -m 0755 -o root -g root "$OPT_DIR" "$OPT_DIR/systemd"
 install -d -m 0755 -o root -g root "$ETC_DIR"
 install -d -m 0755 -o "$SERVICE_USER" -g "$SERVICE_USER" "$VAR_DIR"
 install -d -m 0755 -o "$SERVICE_USER" -g "$SERVICE_USER" \
-    "$VAR_DIR/dispatches" "$VAR_DIR/templates" "$VAR_DIR/data" "$VAR_DIR/state" \
-    "$VAR_DIR/data/generated"
+    "$VAR_DIR/dispatches" "$VAR_DIR/templates" "$VAR_DIR/data" "$VAR_DIR/data/generated"
 
 rsync -a --delete \
     --exclude '.git' \
@@ -50,6 +49,7 @@ rsync -a --delete \
     --exclude '.venv' \
     --exclude 'venv' \
     --exclude '__pycache__' \
+    --exclude '*_cache' \
     --exclude '*.egg-info' \
     --exclude 'tests' \
     --exclude 'deploy' \
@@ -69,7 +69,7 @@ if [[ ! -f "$ETC_DIR/config.toml" ]]; then
     echo "installed default config: $ETC_DIR/config.toml"
 fi
 if [[ ! -f "$VAR_DIR/data/data.toml" ]]; then
-    install -m 0644 "$SCRIPT_DIR/data.toml.example" "$VAR_DIR/data/data.toml"
+    install -m 0644 -o "$SERVICE_USER" -g "$SERVICE_USER" "$SCRIPT_DIR/data.toml.example" "$VAR_DIR/data/data.toml"
     echo "installed example data: $VAR_DIR/data/data.toml"
 fi
 
