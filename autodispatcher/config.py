@@ -25,7 +25,11 @@ def load_config(path: str) -> AppConfig:
     with open(path, "rb") as file:
         config = tomllib.load(file)
 
-    api_url = str(config.get("api_url"))
+    try:
+        api_url = str(config["api_url"])
+    except KeyError as e:
+        raise ConfigError("Missing mandatory configuration key " + str(e)) from e
+
     if urlsplit(api_url).scheme not in ("http", "https"):
         raise ConfigError(f"{api_url} is not a http(s) URL")
 

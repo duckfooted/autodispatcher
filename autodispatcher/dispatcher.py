@@ -10,6 +10,8 @@ from datetime import datetime, timedelta
 from enum import Enum, auto
 from tempfile import mkstemp
 
+from requests import RequestException
+
 from autodispatcher import AppConfig, Dispatch, PushMode, RequiresData
 from autodispatcher.api import APIRequester, lookup_catnumber
 from autodispatcher.render_dispatch import TemplateRenderer, get_dispatches, load_dispatch
@@ -31,7 +33,6 @@ def write_atomic(path: str, data, write_func: Callable):
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp_path, path)
-        os.chmod(path, 0o644)
         dir_fd = os.open(os.path.dirname(os.path.abspath(path)), os.O_RDONLY | os.O_DIRECTORY)
         try:
             os.fsync(dir_fd)
@@ -113,7 +114,7 @@ class AutoDispatcher:
     def generate_nations(self, region: str) -> dict[str, set[str]]:
         try:
             new_nations = self.requester.get_nations(region)
-        except RuntimeError as e:
+        except (RuntimeError, ValueError, RequestException) as e:
             logger.error(f"Could not fetch new nations: {e}")
             return {}
 
@@ -215,7 +216,7 @@ class AutoDispatcher:
                     current_hash = compute_content_hash(self.requester.get_dispatch(dispatchJob.id).text)
                     logger.debug("Hash of pre-existing text: " + current_hash)
                     dispatch_state = StateEntry(current_hash, now)
-                except (RuntimeError, ValueError):
+                except (RuntimeError, ValueError, RequestException):
                     logger.warning(f"Failed to fetch dispatch {dispatchJob.id}, cannot check current hash")
 
             if (
@@ -241,7 +242,7 @@ class AutoDispatcher:
                     state[file] = StateEntry(
                         content_hash, now, dispatch_state.id_ if dispatch_state is not None else None
                     )
-                except RuntimeError as e:
+                except (RuntimeError, RequestException) as e:
                     logger.error(f"Failed to edit dispatch: {e}")
                     results[RunResult.FAIL] += 1
                     continue
@@ -250,7 +251,7 @@ class AutoDispatcher:
                 try:
                     new_id = self.requester.create_dispatch(dispatch, dispatchJob.nation)
                     state[file] = StateEntry(content_hash, now, new_id)
-                except RuntimeError as e:
+                except (RuntimeError, RequestException) as e:
                     logger.error(f"Failed to create dispatch: {e}")
                     results[RunResult.FAIL] += 1
                     continue
