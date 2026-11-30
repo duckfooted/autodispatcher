@@ -45,5 +45,5 @@ def main() -> None:
     try:
         dispatcher.run(args.dry_run)
     except Exception as e:
-        logger.error(e)
+        logger.exception(f"Run failed: {e}")
         sys.exit(1)

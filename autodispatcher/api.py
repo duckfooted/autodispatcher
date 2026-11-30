@@ -60,6 +60,11 @@ CATEGORIES: dict[str, CategoryDefinition] = {
 }
 
 ID_PATTERN = re.compile(r"id=(\d+)")
+TOKEN_PATTERN = re.compile(r"token=[^&\s]+")
+
+
+def redact_token(text: str) -> str:
+    return TOKEN_PATTERN.sub("token=<redacted>", text)
 
 
 def lookup_catnumber(cat: str, subcat: str) -> tuple[str, str]:
@@ -122,7 +127,10 @@ class APIRequester:
                 headers["X-Autologin"] = autologin
 
         res = self.session.get(self.api_url, params=params, headers=headers)
-        logger.debug(res.request)
+        debug_query = (
+            {k: "<redacted>" if k == "token" else v for k, v in params.items()} if isinstance(params, dict) else params
+        )
+        logger.debug(f"API request: {res.request.method} {self.api_url} {debug_query}")
 
         if res.status_code == 401 or res.status_code == 403:
             try:
@@ -187,7 +195,7 @@ class APIRequester:
     def edit_dispatch(self, dis: Dispatch, nation: str) -> str | int:
         if dis.d_id is None:
             raise RuntimeError("Dispatch has no ID to edit!")
-        logger.info(f"Editing dispatch {dis.d_id}...")
+        logger.info(f"Editing dispatch {dis.d_id} for {nation}...")
         params = {
             "c": "dispatch",
             "dispatch": "edit",
@@ -210,11 +218,11 @@ class APIRequester:
         if res.status_code >= 400:
             raise RuntimeError("Failed to edit dispatch!")
 
-        logger.info("Dispatch edited successfully!")
+        logger.info(f"Dispatch {dis.d_id} edited successfully for {nation}!")
         return dis.d_id
 
     def create_dispatch(self, dis: Dispatch, nation: str) -> str:
-        logger.info("Creating dispatch...")
+        logger.info(f"Creating dispatch for {nation}...")
         params = {
             "c": "dispatch",
             "dispatch": "add",
@@ -244,5 +252,5 @@ class APIRequester:
         if match is None:
             raise RuntimeError("Failed to get ID from returned SUCCESS tag!")
 
-        logger.info("Dispatch created successfully!")
+        logger.info(f"Dispatch {match.group(1)} created successfully for {nation}!")
         return match.group(1)

@@ -14,7 +14,7 @@ from typing import Any
 from requests import RequestException
 
 from autodispatcher import AppConfig, Dispatch, PushMode, RequiresData
-from autodispatcher.api import APIRequester, lookup_catnumber
+from autodispatcher.api import APIRequester, lookup_catnumber, redact_token
 from autodispatcher.render_dispatch import TemplateRenderer, get_dispatches, load_dispatch
 
 logger = logging.getLogger(__name__)
@@ -39,10 +39,10 @@ def write_atomic(path: str, data: Any, write_func: Callable[[Any, Any], None]) -
             os.fsync(dir_fd)
         finally:
             os.close(dir_fd)
-    except Exception as e:
+    except Exception:
         with contextlib.suppress(FileNotFoundError):
             os.unlink(tmp_path)
-        logger.exception(e)
+        logger.exception(f"Failed to write {path}; subsequent runs may repeat work")
 
 
 @dataclass(frozen=True)
@@ -244,16 +244,18 @@ class AutoDispatcher:
                         content_hash, now, dispatch_state.id_ if dispatch_state is not None else None
                     )
                 except (RuntimeError, RequestException) as e:
-                    logger.error(f"Failed to edit dispatch: {e}")
+                    reason = redact_token(str(e))
+                    logger.error(f"Failed to edit dispatch {dispatchJob.id} ({dispatchJob.nation}, {file}): {reason}")
                     results[RunResult.FAIL] += 1
                     continue
             elif not dry_run:
-                logger.warning("Dispatch does not have an ID, trying to create instead of editing")
+                logger.warning(f"Dispatch {file} has no ID, trying to create instead of editing")
                 try:
                     new_id = self.requester.create_dispatch(dispatch, dispatchJob.nation)
                     state[file] = StateEntry(content_hash, now, new_id)
                 except (RuntimeError, RequestException) as e:
-                    logger.error(f"Failed to create dispatch: {e}")
+                    reason = redact_token(str(e))
+                    logger.error(f"Failed to create dispatch for {dispatchJob.nation} ({file}): {reason}")
                     results[RunResult.FAIL] += 1
                     continue
             else:
