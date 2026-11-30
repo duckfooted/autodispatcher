@@ -138,8 +138,8 @@ class APIRequester:
         return {s.strip() for s in bs.find("NATIONS").string.split(":")}
 
     def get_dispatch(self, d_id: int | str) -> Dispatch:
-        logger.info(f"Fetching dispatch {id}...")
-        res = self.make_request(f"q=dispatch;dispatchid={id}")
+        logger.info(f"Fetching dispatch {d_id}...")
+        res = self.make_request(f"q=dispatch;dispatchid={d_id}")
         if res.status_code >= 400:
             raise RuntimeError("Could not fetch dispatch!")
 
@@ -147,7 +147,7 @@ class APIRequester:
         logger.debug(bs)
 
         if bs.find("TITLE") is None:
-            raise ValueError(f"Invalid dispatch {id} -- was this perhaps deleted?")
+            raise ValueError(f"Invalid dispatch {d_id} -- was this perhaps deleted?")
 
         dis = Dispatch(
             d_id=d_id,

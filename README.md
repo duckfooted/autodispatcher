@@ -89,7 +89,7 @@ region = "testregionia"           # optional if default_region is defined or the
 
 requires = "nations"              # optional: see below
 
-push = "on_change"                # optional: "always" | "on_change" (default)
+push_mode = "on_change"           # optional: "always" | "on_change" (default)
 compare_initial_text = true       # optional: if pushed on change, check against live dispatch text before first push
 interval = "24h"                  # optional; see "Push intervals" below
 ```
