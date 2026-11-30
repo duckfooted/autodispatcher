@@ -99,7 +99,7 @@ def fmt_table(values: Sequence[str], cols: int = 5, header: bool = True) -> str:
     if len(values) == 0:
         return ""
 
-    values = list(values)
+    values = sorted(values)
     res = "[table]" if header else "[table=noheader]"
     for i in range(ceil(len(values) / cols)):
         res += "[tr][td]" + "[/td][td]".join(values[i * cols : (i + 1) * cols]) + "[/td][/tr]"
@@ -110,7 +110,7 @@ def fmt_nation_table(values: Sequence[str], cols: int = 5, plain: bool = True, f
     if len(values) == 0:
         return ""
 
-    values = list(values)
+    values = sorted(values)
     flag_option = "=noflag" if not flags else ""
     res = "[table=plain]" if plain else "[table=noheader]"
     for i in range(ceil(len(values) / cols)):
