@@ -67,6 +67,12 @@ def redact_token(text: str) -> str:
     return TOKEN_PATTERN.sub("token=<redacted>", text)
 
 
+def api_error(message: str, res: requests.Response) -> RuntimeError:
+    """Build a RuntimeError carrying the status code and a redacted response snippet."""
+    body = redact_token(res.text.strip())[:300]
+    return RuntimeError(f"{message}: HTTP {res.status_code}" + (f": {body}" if body else ""))
+
+
 def lookup_catnumber(cat: str, subcat: str) -> tuple[str, str]:
     if cat in CATEGORIES and subcat in CATEGORIES[cat]["subcategories"]:
         return (CATEGORIES[cat]["num"], CATEGORIES[cat]["subcategories"][subcat])
@@ -145,7 +151,7 @@ class APIRequester:
                 logger.error("Failed to read authentification: " + str(e))
 
         if res.status_code >= 400:
-            logger.error("Request error: " + res.text)
+            logger.error("Request error: " + redact_token(res.text))
         else:
             logger.info("API request successful")
             if "X-Pin" in res.headers:
@@ -157,7 +163,7 @@ class APIRequester:
         logger.info(f"Fetching nations in {region}...")
         res = self.make_request({"region": region, "q": "nations"})
         if res.status_code >= 400:
-            raise RuntimeError("Could not fetch nations!")
+            raise api_error("Could not fetch nations", res)
 
         bs = BeautifulSoup(res.text, "xml")
         logger.debug(bs)
@@ -171,7 +177,7 @@ class APIRequester:
         logger.info(f"Fetching dispatch {d_id}...")
         res = self.make_request(f"q=dispatch;dispatchid={d_id}")
         if res.status_code >= 400:
-            raise RuntimeError("Could not fetch dispatch!")
+            raise api_error("Could not fetch dispatch", res)
 
         bs = BeautifulSoup(res.text, "xml")
         logger.debug(bs)
@@ -209,15 +215,15 @@ class APIRequester:
         }
         res = self.make_request(params | {"mode": "prepare"})
         if res.status_code >= 400:
-            raise RuntimeError("Failed to edit dispatch!")
+            raise api_error("Failed to edit dispatch (prepare)", res)
 
         token = get_tag_string(BeautifulSoup(res.text, "xml"), "SUCCESS")
         if token is None:
-            raise RuntimeError("Token parsing error (most likely permission error)")
+            raise api_error("Token parsing error while editing (most likely permission error)", res)
 
         res = self.make_request(params | {"mode": "execute", "token": token})
         if res.status_code >= 400:
-            raise RuntimeError("Failed to edit dispatch!")
+            raise api_error("Failed to edit dispatch (execute)", res)
 
         logger.info(f"Dispatch {dis.d_id} edited successfully for {nation}!")
         return dis.d_id
@@ -235,23 +241,23 @@ class APIRequester:
         }
         res = self.make_request(params | {"mode": "prepare"})
         if res.status_code >= 400:
-            raise RuntimeError("Failed to add dispatch!")
+            raise api_error("Failed to add dispatch (prepare)", res)
 
         token = get_tag_string(BeautifulSoup(res.text, "xml"), "SUCCESS")
         if token is None:
-            raise RuntimeError("Token parsing error (most likely permission error)")
+            raise api_error("Token parsing error while adding (most likely permission error)", res)
 
         res = self.make_request(params | {"mode": "execute", "token": token})
         if res.status_code >= 400:
-            raise RuntimeError("Failed to add dispatch!")
+            raise api_error("Failed to add dispatch (execute)", res)
 
         success = get_tag_string(BeautifulSoup(res.text, "xml"), "SUCCESS")
         if success is None:
-            raise RuntimeError("Did not get a SUCCESS tag on dispatch creation")
+            raise api_error("Did not get a SUCCESS tag on dispatch creation", res)
 
         match = ID_PATTERN.search(success)
         if match is None:
-            raise RuntimeError("Failed to get ID from returned SUCCESS tag!")
+            raise api_error("Failed to get ID from returned SUCCESS tag", res)
 
         logger.info(f"Dispatch {match.group(1)} created successfully for {nation}!")
         return match.group(1)

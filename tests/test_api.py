@@ -202,6 +202,22 @@ def test_edit_dispatch_prepare_failure(app_config, session_factory, response_fac
         make_requester(app_config, session).edit_dispatch(Dispatch("42", "T", "B"), "test_nation")
 
 
+def test_api_error_includes_status_and_redacted_body(app_config, session_factory, response_factory):
+    denied = response_factory(text="denied token=secret123", status_code=403)
+    session = session_factory([denied, response_factory(text="denied token=secret123", status_code=403)])
+    with pytest.raises(RuntimeError, match=r"Failed to edit dispatch \(prepare\): HTTP 403: denied token=<redacted>"):
+        make_requester(app_config, session).edit_dispatch(Dispatch("42", "T", "B"), "test_nation")
+
+
+def test_api_error_truncates_long_bodies(app_config, session_factory, response_factory):
+    session = session_factory([response_factory(text="x" * 1000, status_code=500)])
+    with pytest.raises(RuntimeError) as excinfo:
+        make_requester(app_config, session).edit_dispatch(Dispatch("42", "T", "B"), "test_nation")
+    message = str(excinfo.value)
+    assert "HTTP 500" in message
+    assert len(message) <= len("Failed to edit dispatch (prepare): HTTP 500: ") + 300
+
+
 def test_edit_dispatch_missing_token(app_config, session_factory, response_factory):
     session = session_factory([response_factory("<RESPONSE><ERROR>denied</ERROR></RESPONSE>")])
     with pytest.raises(RuntimeError, match="Token parsing error"):
