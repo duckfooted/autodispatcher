@@ -85,7 +85,7 @@ fi
 
 PASSWORD_PRESENT=0
 if [[ "$NONINTERACTIVE" -eq 1 ]]; then
-    if "$OPT_DIR/venv/bin/python" "$SCRIPT_DIR/update_credentials.py " \
+    if "$OPT_DIR/venv/bin/python" "$SCRIPT_DIR/update_credentials.py" \
         set --pwfile "$ETC_DIR/credentials.toml" --file "$ETC_DIR/credentials.json" --noninteractive
     then
         PASSWORD_PRESENT=1
