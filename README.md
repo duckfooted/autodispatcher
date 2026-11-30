@@ -79,7 +79,7 @@ Each `*.toml` file in `/var/lib/autodispatcher/jobs` is one dispatch job:
 ```toml
 template = "template_name.tmpl"   # required, relative to /var/lib/autodispatcher/templates
 
-id = 01234                        # optional: dispatches without ID are created first (barely tested, do at own risk)
+id = 1234                         # optional: dispatches without ID are created first (barely tested, do at own risk)
 title = "Dispatch title"          # technically optional, should probably be required really...
 category = "bulletin"
 subcategory = "news"              # optional: default is bulletin -> news
