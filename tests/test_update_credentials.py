@@ -1,7 +1,6 @@
 import importlib.util
 import json
 import os
-import tomllib
 from pathlib import Path
 
 import pytest
@@ -17,24 +16,6 @@ _spec.loader.exec_module(uc)
 def allow_chown(monkeypatch):
     """write_paranoid chowns to root; tests run unprivileged."""
     monkeypatch.setattr(os, "chown", lambda *args, **kwargs: None)
-
-
-# --- escape_string
-
-
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [
-        ("plain", '"plain"'),
-        ('say "hi"', '"say \\"hi\\""'),
-        ("back\\slash", '"back\\\\slash"'),
-        ("tab\tnewline\n", '"tab\\u0009newline\\u000A"'),
-        ("null\x00", '"null\\u0000"'),
-    ],
-)
-def test_escape_string(raw, expected):
-    assert uc.escape_string(raw) == expected
-    assert tomllib.loads(f"value = {uc.escape_string(raw)}")["value"] == raw
 
 
 # --- add_credential

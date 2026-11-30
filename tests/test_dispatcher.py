@@ -5,8 +5,6 @@ import time
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
-import pytest
-
 from autodispatcher import AppConfig, Dispatch
 from autodispatcher.dispatcher import (
     AutoDispatcher,
@@ -166,7 +164,8 @@ def test_run_always_mode_skips_inside_interval(app_config):
     )
     requester = FakeRequester()
     state_path = app_config.state_path
-    save_state(state_path, {str(Path(app_config.dispatch_directory) / "job.toml"): StateEntry("x", datetime.now(UTC) - timedelta(hours=1))})
+    job_path = str(Path(app_config.dispatch_directory) / "job.toml")
+    save_state(state_path, {job_path: StateEntry("x", datetime.now(UTC) - timedelta(hours=1))})
     make_dispatcher(app_config, requester).run(dry_run=False)
     assert requester.edits == [] and requester.creates == []
 
@@ -268,7 +267,8 @@ def test_run_reuses_id_from_state(app_config):
 
 def nations_job_template(app_config, name="job"):
     template = write_template(app_config, f"{name}.tmpl", "{{ test_region.nations.total | join(',') }}")
-    return Path(app_config.dispatch_directory, f"{name}.toml"), f'template = "{template}"\ntitle = "T"\nrequires = "nations"\n'
+    body = f'template = "{template}"\ntitle = "T"\nrequires = "nations"\n'
+    return Path(app_config.dispatch_directory, f"{name}.toml"), body
 
 
 def test_run_nations_data_flows_into_template(app_config):
@@ -351,9 +351,7 @@ def test_run_survives_missing_template(app_config, caplog):
 
 
 def test_run_survives_undefined_template_variable(app_config, caplog):
-    Path(app_config.dispatch_directory, "strict.toml").write_text(
-        'template = "strict.tmpl"\ntitle = "T"\n'
-    )
+    Path(app_config.dispatch_directory, "strict.toml").write_text('template = "strict.tmpl"\ntitle = "T"\n')
     write_template(app_config, "strict.tmpl", "Hello {{ undefined_var }}")
     template = write_template(app_config, "t.tmpl", "body")
     Path(app_config.dispatch_directory, "good.toml").write_text(f'template = "{template}"\ntitle = "T"\nid = 1\n')
