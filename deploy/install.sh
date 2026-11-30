@@ -104,10 +104,14 @@ if [[ "$NONINTERACTIVE" -eq 0 ]]; then
         echo "to set up authentification before the first pass (see README)." >&2
     fi
 fi
-if [[ "$(stat -c %U:%G "$ETC_DIR/credentials.json")" != "root:root" ]]; then
-    chown root:root "$ETC_DIR/credentials.json"
-    chmod 0600 "$ETC_DIR/credentials.json"
-    echo "migrated credentials ownership to root:root for systemd credential loading"
+if [[ -f "$ETC_DIR/credentials.json" ]]; then
+    if [[ "$(stat -c %U:%G "$ETC_DIR/credentials.json")" != "root:root" ]]; then
+        chown root:root "$ETC_DIR/credentials.json"
+        chmod 0600 "$ETC_DIR/credentials.json"
+        echo "migrated credentials ownership to root:root for systemd credential loading"
+    fi
+else
+    echo "WARNING: $ETC_DIR/credentials.json was not created; set up credentials before the first pass (see README)." >&2
 fi
 
 if [[ -f "$ETC_DIR/credentials.toml" ]] && [[ "$PASSWORD_PRESENT" -eq 1 ]]; then
