@@ -1,0 +1,11 @@
+# sudoers rule for the shared autodispatcher credential setup.
+# Install with: sudo visudo -f /etc/sudoers.d/dispatch-cred-shim
+#
+# Grants members of the "dispatch" group passwordless use of credential shim. 
+# The trailing "" is load-bearing: it restricts the rule to the shim with NO arguments.
+#
+# The shim itself validates input, verifies every token against the
+# NSAPI before storing it, and only ever writes /etc/autodispatcher/credentials.json.
+
+Cmnd_Alias DISPATCH_CRED_SHIM = /usr/local/sbin/dispatch-cred-shim ""
+%dispatch ALL=(root) NOPASSWD: DISPATCH_CRED_SHIM
