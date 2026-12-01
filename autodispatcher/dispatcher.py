@@ -32,7 +32,6 @@ class DryRunMode(Enum):
     ALL = auto()
 
 
-@dataclass
 class NationsData(TypedDict):
     total: set[str]
     new: set[str]

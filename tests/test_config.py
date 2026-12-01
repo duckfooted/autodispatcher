@@ -73,4 +73,10 @@ def test_missing_directory_rejected(prepared_dirs):
 def test_missing_credentials_file_rejected(prepared_dirs):
     body = base_body(prepared_dirs, credentials_path=str(prepared_dirs / "no-creds.json"))
     with pytest.raises(ConfigError, match="not a valid file"):
-        load_config(write_config(prepared_dirs, body))
+        load_config(write_config(prepared_dirs, body), require_creds=True)
+
+
+def test_missing_credentials_file_allowed_for_dry_run(prepared_dirs):
+    body = base_body(prepared_dirs, credentials_path=str(prepared_dirs / "no-creds.json"))
+    config = load_config(write_config(prepared_dirs, body), require_creds=False)
+    assert config.credentials_path == str(prepared_dirs / "no-creds.json")

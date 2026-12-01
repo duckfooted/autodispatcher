@@ -14,10 +14,10 @@ def prompt_credentials(current_username: str, attempts: int = 3) -> tuple[str, s
     for _ in range(attempts):
         try:
             username = input(f"dispatch nation name [{current_username}]: ").strip()
-            password = getpass.getpass("password: ", echo_char="*")
+            password = getpass.getpass("password: ")
             if not password:
                 return None
-            confirmation = getpass.getpass("confirm password: ", echo_char="*")
+            confirmation = getpass.getpass("confirm password: ")
         except (EOFError, KeyboardInterrupt):
             return None
         if password == confirmation:
