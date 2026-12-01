@@ -21,7 +21,7 @@ LOCK_PATH = "/etc/autodispatcher/.credentials.lock"
 USER_AGENT = "Autodispatcher Credential Shim, by Democratic Wer"
 
 NATION_PATTERN = re.compile(r"^[a-z0-9_]+$")
-TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9]{16,128}$")
+TOKEN_PATTERN = re.compile(r"^[\w.:_-]{16,128}$")
 
 
 class ExitCode(IntEnum):

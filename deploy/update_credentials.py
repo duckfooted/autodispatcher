@@ -16,8 +16,7 @@ import requests
 from urllib3.util import Retry
 
 NATION_PATTERN = re.compile(r"^[a-z0-9_]+$")
-TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9]{16,128}$")
-EXIT_CORRUPT = 4
+TOKEN_PATTERN = re.compile(r"^[\w.:_-]{16,128}$")
 
 
 class ExitCode(IntEnum):

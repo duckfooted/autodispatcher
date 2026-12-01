@@ -4,6 +4,7 @@ import getpass
 import re
 import subprocess
 import sys
+from time import sleep
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -83,6 +84,7 @@ def main() -> int:
         print(f"Failed to obtain autologin: {e}", file=sys.stderr)
         return 1
 
+    sleep(20)  # NS does not like back-to-back logins
     result = subprocess.run(["/usr/bin/sudo", "-n", SHIM_PATH], input=f"{nation}\n{token}\n", text=True)  # noqa: S603
     return result.returncode
 
