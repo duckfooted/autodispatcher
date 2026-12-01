@@ -72,6 +72,102 @@ sudo python3 deploy/update_credentials.py remove [name] --file [credential file,
 Both of these actions require sudo rights.
 In general, the credentials file should only be accessible to root.
 
+## Shared credential setup
+
+The `update_credentials.py` flow above means the operator handles every nation
+password. 
+To have users set up their own credentials, use this split setup instead:
+
+1. **`/opt/autodispatcher/bin/cred-exchange`** — runs as the *unprivileged*
+   user. It prompts for nation and password, exchanges the password for an
+   autologin token, and hands the token to the shim via sudo. 
+   The password never enters root code, logs, or argv.
+2. **`/usr/local/sbin/dispatch-cred-shim`** — the only thing sudo runs.
+   Root-owned, stdlib-only, takes no arguments. 
+   It reads nation and token from stdin,
+   re-verifies the token against the NationStates API, and merges it into
+   `/etc/autodispatcher/credentials.json` under a lock, atomically, mode
+   0600. It refuses to overwrite a corrupt credentials file.
+
+### Setup
+
+**One shared account**: for pseudonymous contributors who have
+no other account on the host. 
+
+1. Create the shared account and put it in the dispatch group:
+
+   ```bash
+   sudo useradd -m -s /bin/bash dispatch-creds
+   sudo groupadd dispatch
+   sudo usermod -aG dispatch dispatch-creds
+   ```
+
+2. Install a sudoers rule like in `deploy/shared_credentials/dispatch-cred-sudoers.example`:
+
+   ```bash
+   sudo visudo -f /etc/sudoers.d/dispatch-cred-shim
+   ```
+
+3. Restrict SSH for that account in `/etc/ssh/sshd_config`:
+
+   ```
+   Match User dispatch-creds
+       ForceCommand /opt/autodispatcher/bin/cred-exchange
+       AllowTcpForwarding no
+       X11Forwarding no
+       PermitTunnel no
+       PermitUserEnvironment no
+   ```
+
+   then `sudo systemctl reload sshd`.
+
+4. Put each person's SSH key on its own line in
+   `/home/dispatch-creds/.ssh/authorized_keys`.
+
+   The shim logs `SUDO_USER`, which is always `dispatch-creds`;
+   per-person trail comes only from `sshd` authentication log.
+   Requires review of `authorized_keys` whenever revoking someone,
+   anyone with access can edit that.
+
+**Per-person accounts**: for existing users or stricter audit needs.
+
+1. Put each maintainer in the dispatch group:
+
+   ```bash
+   sudo groupadd dispatch
+   sudo usermod -aG dispatch alice
+   sudo usermod -aG dispatch bob
+   ```
+
+2. Install the same sudoers rule (`deploy/shared_credentials/dispatch-cred-sudoers.example`).
+
+   A `Match Group dispatch` block with the `ForceCommand`/forwarding restrictions
+   as above can be done, but applies to *every* SSH login of every member,
+   including their normal shell access. Likely inadvisable.
+
+`sshd` logs which account logged in, and the shim logs the correct `SUDO_USER`.
+Requires no additional revocation audit after `gpasswd -d`.
+
+### Usage
+
+Users run `ssh dispatch-creds@host` (with `ForceCommand` in place)
+or log in and run `/opt/autodispatcher/bin/cred-exchange` (without), 
+and enter credentials. With `ForceCommand`, they will be logged out immediately after. 
+Over SSH use `ssh -t` so the password prompt can hide the input; without a pty,
+`getpass` falls back to visible reading. 
+Removing a nation's credentials stays an operator action (`update_credentials.py remove`),
+as does changing SSH keys or group membership.
+
+**Important note**: The operator controls the machine. They could see your
+autologin tokens if they wish, and if malicious, could capture passwords
+during submission. (Just like any other login page.)
+No password is ever stored on disk, logged or visible.
+
+Users *cannot* scramble or remove their own credentials under this setup. 
+Removal is strictly under operator control. If you think the operator is
+malicious, rotate relevant nation passwords immediately; this invalidates autologin
+tokens.
+
 ## Writing jobs
 
 Each `*.toml` file in `/var/lib/autodispatcher/dispatches` is one dispatch job:
