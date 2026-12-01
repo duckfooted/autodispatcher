@@ -184,7 +184,11 @@ class AutoDispatcher:
         results: dict[RunResult, int] = dict.fromkeys(RunResult, 0)
         for file in get_dispatches(self.config.dispatch_directory):
             path = os.path.join(self.config.dispatch_directory, file)
-            results[self.process_job(path, ctx)] += 1
+            try:
+                results[self.process_job(path, ctx)] += 1
+            except Exception as e:
+                logger.exception(f"Unexpected uncaught exception in job {path}: {e}")
+                results[RunResult.FAIL] += 1
 
         logger.info(
             "%d succeeded, %d skipped, %d failed",
