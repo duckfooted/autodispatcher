@@ -60,8 +60,8 @@ if [[ ! -x "$OPT_DIR/venv/bin/python" ]]; then
     python3 -m venv "$OPT_DIR/venv"
     "$OPT_DIR/venv/bin/pip" install --upgrade pip --quiet
 fi
-"$OPT_DIR/venv/bin/pip" install -r "$OPT_DIR/app/requirements.txt" --quiet
-"$OPT_DIR/venv/bin/pip" install "$OPT_DIR/app" --quiet
+"$OPT_DIR/venv/bin/pip" install -r "$OPT_DIR/app/requirements.lock.txt" --quiet
+"$OPT_DIR/venv/bin/pip" install --no-deps "$OPT_DIR/app" --quiet
 chown -R root:root "$OPT_DIR/app" "$OPT_DIR/systemd"
 
 if [[ ! -f "$ETC_DIR/config.toml" ]]; then
