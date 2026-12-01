@@ -42,7 +42,7 @@ def main() -> None:
     args = parse_args()
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO)
     try:
-        config = load_config(args.config)
+        config = load_config(args.config, args.dry_run == DryRunMode.NONE)
     except ConfigError as e:
         logger.error(f"Config error: {e}")
         sys.exit(1)

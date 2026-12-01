@@ -32,6 +32,7 @@ class DryRunMode(Enum):
     ALL = auto()
 
 
+@dataclass
 class NationsData(TypedDict):
     total: set[str]
     new: set[str]
@@ -42,6 +43,22 @@ class NationsData(TypedDict):
 class RegionNationsUpdate:
     region: str
     nations: set[str]
+
+
+@dataclass
+class StateEntry:
+    content_hash: str
+    last_pushed: datetime
+    id_: str | None = None
+
+
+@dataclass
+class PassContext:
+    now: datetime
+    no_push: bool
+    isolate: bool
+    state: dict[str, StateEntry]
+    extra_context: dict[str, Any]
 
 
 def write_atomic(path: str, data: Any, write_func: Callable[[Any, Any], None]) -> None:
@@ -61,22 +78,6 @@ def write_atomic(path: str, data: Any, write_func: Callable[[Any, Any], None]) -
         with contextlib.suppress(FileNotFoundError):
             os.unlink(tmp_path)
         logger.exception(f"Failed to write {path}; subsequent runs may repeat work")
-
-
-@dataclass(frozen=True)
-class StateEntry:
-    content_hash: str
-    last_pushed: datetime
-    id_: str | None = None
-
-
-@dataclass
-class PassContext:
-    now: datetime
-    no_push: bool
-    isolate: bool
-    state: dict[str, StateEntry]
-    extra_context: dict[str, Any]
 
 
 def load_state(statepath: str) -> dict[str, StateEntry]:
@@ -330,9 +331,9 @@ class AutoDispatcher:
         if dispatch.d_id is not None:
             try:
                 self.requester.edit_dispatch(dispatch, nation)
-                ctx.state[state_key] = StateEntry(
-                    content_hash, ctx.now, dispatch_state.id_ if dispatch_state is not None else None
-                )
+                ctx.state[state_key] = StateEntry(content_hash, ctx.now)
+                if dispatch_state is not None:
+                    ctx.state[state_key].id_ = dispatch_state.id_
             except (RuntimeError, RequestException) as e:
                 reason = redact_token(str(e))
                 logger.error(f"Failed to edit dispatch {dispatch.d_id} ({nation}, {path}): {reason}")

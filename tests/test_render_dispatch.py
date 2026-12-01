@@ -185,7 +185,7 @@ def test_fmt_nation_combinations():
     assert fmt_nation("a", flag=False, long=True) == "[nation=long+noflag]a[/nation]"
     assert fmt_nation("a", flag=True, long=False) == "[nation]a[/nation]"
     assert fmt_nation("a", flag=False, long=False) == "[nation=noflag]a[/nation]"
-    assert fmt_nation("a") == "[nation=long]a[/nation]"
+    assert fmt_nation("a") == "[nation]a[/nation]"
 
 
 def test_fmt_region():
@@ -248,7 +248,7 @@ def test_renderer_merges_static_and_extra_context():
 
 
 def test_renderer_custom_filters():
-    assert render("{{ name | nation }}", {}, {"name": "testlandia"}) == "[nation=long]testlandia[/nation]"
+    assert render("{{ name | nation }}", {}, {"name": "testlandia"}) == "[nation]testlandia[/nation]"
     assert render("{{ r | region }}", {}, {"r": "testregionia"}) == "[region]testregionia[/region]"
     assert render("{{ s | spoiler }}", {}, {"s": "x"}) == "[spoiler]x[/spoiler]"
     assert render("{{ l | mask_link('nm') }}", {}, {"l": "https://x"}) == "[url=https://x]nm[/url]"

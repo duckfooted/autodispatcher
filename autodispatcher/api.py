@@ -62,6 +62,8 @@ CATEGORIES: dict[str, CategoryDefinition] = {
 ID_PATTERN = re.compile(r"id=(\d+)")
 TOKEN_PATTERN = re.compile(r"token=[^&\s]+")
 
+logger = logging.getLogger(__name__)
+
 
 def redact_token(text: str) -> str:
     return TOKEN_PATTERN.sub("token=<redacted>", text)
@@ -89,9 +91,6 @@ def get_tag_string(soup: BeautifulSoup, name: str) -> str | None:
     if tag is None:
         return None
     return tag.string
-
-
-logger = logging.getLogger(__name__)
 
 
 class APIRequester:

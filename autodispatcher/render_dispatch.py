@@ -113,7 +113,7 @@ def load_dispatch(filename: str) -> DispatchJob:
     return data
 
 
-def fmt_nation(value: str, flag: bool = True, long: bool = True) -> str:
+def fmt_nation(value: str, flag: bool = True, long: bool = False) -> str:
     options = ""
     if long and not flag:
         options = "=long+noflag"
