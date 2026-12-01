@@ -7,7 +7,7 @@ but comes with a systemd timer set to four hours by default.
 ## Requirements
 
 - Linux host with systemd 240+ and Python 3.12+
-- root access for installation
+- root access for installation and credential setup
 - `rsync` (used by the install script)
 
 ## Installation
@@ -78,12 +78,12 @@ The `update_credentials.py` flow above means the operator handles every nation
 password. 
 To have users set up their own credentials, use this split setup instead:
 
-1. **`/opt/autodispatcher/bin/cred-exchange`** — runs as the *unprivileged*
+1. **`/opt/autodispatcher/bin/cred-exchange`** -- runs as the *unprivileged*
    user. It prompts for nation and password, exchanges the password for an
    autologin token, and hands the token to the shim via sudo. 
    The password never enters root code, logs, or argv.
-2. **`/usr/local/sbin/dispatch-cred-shim`** — the only thing sudo runs.
-   Root-owned, stdlib-only, takes no arguments. 
+2. **`/usr/local/sbin/dispatch-cred-shim`** -- the only thing sudo runs.
+   Root-owned, stdlib-only, takes no arguments.
    It reads nation and token from stdin,
    re-verifies the token against the NationStates API, and merges it into
    `/etc/autodispatcher/credentials.json` under a lock, atomically, mode
@@ -243,5 +243,5 @@ sudo deploy/uninstall.sh
 ```
 
 Add `--purge` to also delete `/etc/autodispatcher` and `/var/lib/autodispatcher` (destroying
-credentials and push history) and remove the `autodispatcher` user.
-
+credentials and push history) and remove the `autodispatcher` user. Credential files are
+shredded via the `shred` utility.
