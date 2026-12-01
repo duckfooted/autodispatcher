@@ -1,13 +1,30 @@
 import argparse
 import contextlib
+import fcntl
 import getpass
 import json
 import os
+import re
 import sys
+import tempfile
 import tomllib
+from collections.abc import Callable
+from enum import IntEnum
+from typing import cast
 
 import requests
 from urllib3.util import Retry
+
+NATION_PATTERN = re.compile(r"^[a-z0-9_]+$")
+TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9]{16,128}$")
+EXIT_CORRUPT = 4
+
+
+class ExitCode(IntEnum):
+    OK = 0
+    FAIL = 1
+    NO_ROOT = 2
+    FILE_CORRUPT = 3
 
 
 def prompt_credentials(current_username: str, attempts: int = 3) -> tuple[str, str] | None:
@@ -26,19 +43,44 @@ def prompt_credentials(current_username: str, attempts: int = 3) -> tuple[str, s
     return None
 
 
-def write_paranoid(path: str, data: dict[str, str]):
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as file:
-        json.dump(data, file)
-        file.flush()
-        os.fsync(fd)
+def write_paranoid(path: str, data: dict[str, str]) -> None:
+    tmp_fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(path) or ".")
+    try:
+        with os.fdopen(tmp_fd, "w", encoding="utf-8") as file:
+            json.dump(data, file)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(tmp_path, path)
+    except Exception:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp_path)
+        raise
     os.chown(path, 0, 0)
     os.chmod(path, 0o600)
+    dir_fd = os.open(os.path.dirname(os.path.abspath(path)), os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(dir_fd)
+    finally:
+        os.close(dir_fd)
 
 
 def read_credentials(path: str) -> dict[str, str]:
     with open(path) as file:
-        return json.load(file)
+        data: object = json.load(file)
+    if not isinstance(data, dict) or not all(isinstance(value, str) for value in data.values()):
+        raise ValueError(f"{path} does not contain a JSON object with string values")
+    return cast(dict[str, str], data)
+
+
+@contextlib.contextmanager
+def lock_credentials(credfile: str):
+    lock_path = os.path.join(os.path.dirname(os.path.abspath(credfile)), ".credentials.lock")
+    fd = os.open(lock_path, os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
 
 
 def get_autologin(nation: str, password: str) -> str:
@@ -60,7 +102,7 @@ def get_autologin(nation: str, password: str) -> str:
     return res.headers["X-Autologin"]
 
 
-def add_credential(credfile: str, pwfile: str | None, noninteractive: bool) -> int:
+def add_credential(credfile: str, pwfile: str | None, noninteractive: bool) -> ExitCode:
     username, password = "", ""
     if pwfile:
         try:
@@ -72,51 +114,78 @@ def add_credential(credfile: str, pwfile: str | None, noninteractive: bool) -> i
             print(f"{pwfile} not found", file=sys.stderr)
         except tomllib.TOMLDecodeError as e:
             print(f"cannot parse {pwfile}: {e}", file=sys.stderr)
+        if not isinstance(username, str) or not isinstance(password, str):
+            print(f"{pwfile} must contain string username and password", file=sys.stderr)
+            return ExitCode.FAIL
 
     if noninteractive and (not username or not password):
         print("failed to set password non-interactively", file=sys.stderr)
-        return 1
+        return ExitCode.FAIL
 
     if not noninteractive:
         entered = prompt_credentials(username)
         if entered is None:
             print("password entry skipped", file=sys.stderr)
-            return 1
+            return ExitCode.FAIL
 
         username, password = entered
     username = username.lower().replace(" ", "_")
+    if not NATION_PATTERN.match(username):
+        print(f"Invalid nation name: {username}", file=sys.stderr)
+        return ExitCode.FAIL
     try:
         autologin = get_autologin(username, password)
     except (PermissionError, RuntimeError) as e:
         print(f"Failed to obtain autologin: {e}")
-        return 1
+        return ExitCode.FAIL
+    if not TOKEN_PATTERN.match(autologin):
+        print("NationStates returned an unexpected autologin token format", file=sys.stderr)
+        return ExitCode.FAIL
 
-    credentials = {}
-    with contextlib.suppress(FileNotFoundError, json.JSONDecodeError):
-        credentials.update(read_credentials(credfile))
-
-    credentials[username] = autologin
-    write_paranoid(credfile, credentials)
-    print(f"credentials written to {credfile}")
-    return 0
-
-
-def remove_credential(credfile: str, username: str) -> int:
+    credentials: dict[str, str] = {}
     try:
-        credentials = read_credentials(credfile)
-    except (FileNotFoundError, json.JSONDecodeError) as e:
-        print(f"Could not read {credfile}: {e}")
-        return 1
+        with lock_credentials(credfile):
+            with contextlib.suppress(FileNotFoundError):
+                credentials = read_credentials(credfile)
+            credentials[username] = autologin
+            write_paranoid(credfile, credentials)
+    except (json.JSONDecodeError, ValueError) as e:
+        print(f"{credfile} is corrupt; refusing to overwrite it: {e}", file=sys.stderr)
+        return ExitCode.FILE_CORRUPT
+    except OSError as e:
+        print(f"Failed to update {credfile}: {e}", file=sys.stderr)
+        return ExitCode.FAIL
 
-    username = username.lower().replace(" ", "_")
-    if username not in credentials:
-        print("User was not in credentials")
-        return 0
-
-    credentials.pop(username)
-    write_paranoid(credfile, credentials)
     print(f"credentials written to {credfile}")
-    return 0
+    return ExitCode.OK
+
+
+def remove_credential(credfile: str, username: str) -> ExitCode:
+    username = username.lower().replace(" ", "_")
+    if not NATION_PATTERN.match(username):
+        print(f"Invalid nation name: {username}", file=sys.stderr)
+        return ExitCode.FAIL
+
+    try:
+        with lock_credentials(credfile):
+            credentials = read_credentials(credfile)
+            if username not in credentials:
+                print("User was not in credentials")
+                return ExitCode.OK
+            credentials.pop(username)
+            write_paranoid(credfile, credentials)
+    except FileNotFoundError as e:
+        print(f"Could not read {credfile}: {e}")
+        return ExitCode.FAIL
+    except (json.JSONDecodeError, ValueError) as e:
+        print(f"{credfile} is corrupt; refusing to modify it: {e}", file=sys.stderr)
+        return ExitCode.FILE_CORRUPT
+    except OSError as e:
+        print(f"Failed to update {credfile}: {e}", file=sys.stderr)
+        return ExitCode.FAIL
+
+    print(f"credentials written to {credfile}")
+    return ExitCode.OK
 
 
 def main() -> int:
@@ -125,9 +194,7 @@ def main() -> int:
 
     set_parser = subs.add_parser("set")
     set_parser.add_argument("--file", type=str, help="credential file", dest="credfile", required=True)
-    set_parser.add_argument(
-        "--pwfile", type=str, help="file containing username and password", default="credentials.toml"
-    )
+    set_parser.add_argument("--pwfile", type=str, help="file containing username and password")
     set_parser.add_argument("--noninteractive", action="store_true")
     set_parser.set_defaults(action=lambda args: add_credential(args.credfile, args.pwfile, args.noninteractive))
 
@@ -140,9 +207,10 @@ def main() -> int:
 
     if os.geteuid() != 0:
         print("Must be run with root rights!", file=sys.stderr)
-        return 2
+        return ExitCode.NO_ROOT
 
-    return args.action(args)
+    action: Callable[[argparse.Namespace], int] = args.action
+    return action(args)
 
 
 if __name__ == "__main__":
