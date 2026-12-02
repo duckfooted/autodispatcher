@@ -2,6 +2,7 @@ import json
 import logging
 import re
 from html import unescape
+from time import sleep
 from typing import TypedDict
 
 import requests
@@ -259,4 +260,5 @@ class APIRequester:
             raise api_error("Failed to get ID from returned SUCCESS tag", res)
 
         logger.info(f"Dispatch {match.group(1)} created successfully for {nation}!")
+        sleep(5)  # enforced chill time
         return match.group(1)
