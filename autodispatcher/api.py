@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+from enum import StrEnum
 from html import unescape
 from time import sleep
 from typing import TypedDict
@@ -66,6 +67,11 @@ TOKEN_PATTERN = re.compile(r"token=[^&\s]+")
 logger = logging.getLogger(__name__)
 
 
+class HTTPMethod(StrEnum):
+    GET = "GET"
+    POST = "POST"
+
+
 def redact_token(text: str) -> str:
     return TOKEN_PATTERN.sub("token=<redacted>", text)
 
@@ -108,7 +114,11 @@ class APIRequester:
         self.session.headers["User-Agent"] = config.user_agent
 
         retry_adapter = requests.adapters.HTTPAdapter(
-            max_retries=Retry(backoff_factor=0.5, status_forcelist=(502, 503, 504))
+            max_retries=Retry(
+                backoff_factor=0.5,
+                status_forcelist=(502, 503, 504),
+                allowed_methods=Retry.DEFAULT_ALLOWED_METHODS | {HTTPMethod.POST},
+            )
         )
         self.session.mount("http://", retry_adapter)
         self.session.mount("https://", retry_adapter)
@@ -125,7 +135,7 @@ class APIRequester:
         with open(self.credential_file) as f:
             self.auth = json.load(f)
 
-    def make_request(self, params: dict[str, str] | str) -> requests.Response:
+    def make_request(self, params: dict[str, str] | str, method: HTTPMethod = HTTPMethod.GET) -> requests.Response:
         headers: dict[str, str] = {}
         nation = params.get("nation") if isinstance(params, dict) else None
         if nation is not None:
@@ -133,7 +143,11 @@ class APIRequester:
             if autologin is not None:
                 headers["X-Autologin"] = autologin
 
-        res = self.session.get(self.api_url, params=params, headers=headers)
+        res = (
+            self.session.get(self.api_url, params=params, headers=headers)
+            if method == HTTPMethod.GET
+            else self.session.post(self.api_url, data=params, headers=headers)
+        )
         debug_query = (
             {k: "<redacted>" if k == "token" else v for k, v in params.items()} if isinstance(params, dict) else params
         )
@@ -146,7 +160,11 @@ class APIRequester:
                     autologin = self.auth.get(nation)
                     if autologin is not None:
                         headers["X-Autologin"] = autologin
-                res = self.session.get(self.api_url, params=params, headers=headers)
+                res = (
+                    self.session.get(self.api_url, params=params, headers=headers)
+                    if method == HTTPMethod.GET
+                    else self.session.post(self.api_url, data=params, headers=headers)
+                )
             except (FileNotFoundError, PermissionError, json.JSONDecodeError) as e:
                 logger.error("Failed to read authentification: " + str(e))
 
@@ -213,7 +231,7 @@ class APIRequester:
             "text": dis.text.encode("latin-1", "xmlcharrefreplace").decode("latin-1"),
             "nation": nation,
         }
-        res = self.make_request(params | {"mode": "prepare"})
+        res = self.make_request(params | {"mode": "prepare"}, HTTPMethod.POST)
         if res.status_code >= 400:
             raise api_error("Failed to edit dispatch (prepare)", res)
 
@@ -221,7 +239,7 @@ class APIRequester:
         if token is None:
             raise api_error("Token parsing error while editing (most likely permission error)", res)
 
-        res = self.make_request(params | {"mode": "execute", "token": token})
+        res = self.make_request(params | {"mode": "execute", "token": token}, HTTPMethod.POST)
         if res.status_code >= 400:
             raise api_error("Failed to edit dispatch (execute)", res)
 
@@ -239,7 +257,7 @@ class APIRequester:
             "text": dis.text.encode("latin-1", "xmlcharrefreplace").decode("latin-1"),
             "nation": nation,
         }
-        res = self.make_request(params | {"mode": "prepare"})
+        res = self.make_request(params | {"mode": "prepare"}, HTTPMethod.POST)
         if res.status_code >= 400:
             raise api_error("Failed to add dispatch (prepare)", res)
 
@@ -247,7 +265,7 @@ class APIRequester:
         if token is None:
             raise api_error("Token parsing error while adding (most likely permission error)", res)
 
-        res = self.make_request(params | {"mode": "execute", "token": token})
+        res = self.make_request(params | {"mode": "execute", "token": token}, HTTPMethod.POST)
         if res.status_code >= 400:
             raise api_error("Failed to add dispatch (execute)", res)
 

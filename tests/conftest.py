@@ -45,11 +45,13 @@ def app_config(tmp_path: Path) -> AppConfig:
 
 
 class FakeResponse:
-    def __init__(self, text: str = "ok", status_code: int = 200, headers: dict[str, str] | None = None):
+    def __init__(
+        self, text: str = "ok", status_code: int = 200, headers: dict[str, str] | None = None, method: str = "GET"
+    ):
         self.status_code = status_code
         self.text = text
         self.headers = headers or {}
-        self.request = SimpleNamespace(method="GET", url="https://api.invalid/requested")
+        self.request = SimpleNamespace(method=method, url="https://api.invalid/requested")
 
 
 class FakeSession:
@@ -59,10 +61,16 @@ class FakeSession:
         self.responses = list(responses or [])
 
     def get(self, url, params=None, headers=None):
-        self.calls.append({"url": url, "params": params, "headers": headers})
+        self.calls.append({"method": "GET", "url": url, "params": params, "headers": headers})
         if self.responses:
             return self.responses.pop(0)
         return FakeResponse()
+
+    def post(self, url, data=None, headers=None):
+        self.calls.append({"method": "POST", "url": url, "params": data, "headers": headers})
+        if self.responses:
+            return self.responses.pop(0)
+        return FakeResponse(method="POST")
 
 
 @pytest.fixture
