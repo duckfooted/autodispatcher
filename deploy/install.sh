@@ -125,12 +125,24 @@ ln -sfn "$OPT_DIR/systemd/autodispatcher.service" /etc/systemd/system/autodispat
 ln -sfn "$OPT_DIR/systemd/autodispatcher.timer" /etc/systemd/system/autodispatcher.timer
 systemctl daemon-reload
 
+install -d -m 0755 -o root -g root "$OPT_DIR/bin"
+install -m 0755 -o root -g root "$SCRIPT_DIR/shared_credentials/cred_shim.py" /usr/local/sbin/dispatch-cred-shim
+install -m 0755 -o root -g root "$SCRIPT_DIR/shared_credentials/cred_exchange.py" "$OPT_DIR/bin/cred-exchange"
+
 if [[ "$NO_START" -eq 0 ]]; then
     systemctl enable --now autodispatcher.timer
 fi
 
 echo "timer status:"
 systemctl list-timers autodispatcher.timer --no-pager || true
+if [[ -f /etc/sudoers.d/dispatch-cred-shim ]]; then
+    echo "shared credential setup is enabled: "
+    echo "users can run /opt/autodispatcher/bin/cred-exchange"
+else
+    echo "to let others set their own credentials, "
+    echo "see deploy/shared_credentials/dispatch-cred-sudoers.example"
+    echo "and the 'Shared credential setup' section in the README"
+fi
 echo "validate a pass without pushing:"
 echo "  sudo -u $SERVICE_USER $OPT_DIR/venv/bin/python -m autodispatcher \\"
 echo "      --config $ETC_DIR/config.toml --dry-run"

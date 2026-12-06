@@ -31,11 +31,13 @@ else
     rm -f /etc/systemd/system/autodispatcher.service /etc/systemd/system/autodispatcher.timer
 fi
 rm -rf /opt/autodispatcher
-echo "removed: /opt/autodispatcher and unit symlinks"
+rm -f /usr/local/sbin/dispatch-cred-shim /etc/sudoers.d/dispatch-cred-shim
+echo "removed: /opt/autodispatcher, /usr/local/sbin/dispatch-cred-shim, /etc/sudoers.d/dispatch-cred-shim and unit symlinks"
 echo "kept: /etc/autodispatcher (contains credentials) and /var/lib/autodispatcher (jobs, templates, push history)"
 
 if [[ "$PURGE" -eq 1 ]]; then
     echo "PURGING /etc/autodispatcher and /var/lib/autodispatcher; this destroys credentials and push history."
+    shred -u /etc/autodispatcher/credentials.* 2>/dev/null || true
     rm -rf /etc/autodispatcher /var/lib/autodispatcher
     if getent passwd "$SERVICE_USER" >/dev/null; then
         userdel "$SERVICE_USER" || echo "WARNING: could not remove user $SERVICE_USER" >&2
