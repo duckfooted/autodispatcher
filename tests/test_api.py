@@ -3,6 +3,7 @@ import pytest
 from autodispatcher import Dispatch
 from autodispatcher.api import (
     APIRequester,
+    HTTPMethod,
     fix_dispatch_text,
     lookup_catnumber,
     redact_token,
@@ -81,8 +82,26 @@ def test_make_request_retries_on_401_with_reloaded_auth(app_config, session_fact
     res = requester.make_request({"nation": "test_nation"})
     assert res.status_code == 200
     assert len(session.calls) == 2
+    assert session.calls[0]["method"] == "GET"
+    assert session.calls[1]["method"] == "GET"
     assert session.calls[0]["headers"]["X-Autologin"] == "fake-autologin-token"
     assert session.calls[1]["headers"]["X-Autologin"] == "fake-autologin-token"
+
+
+def test_make_request_retries_401_with_post_method(app_config, session_factory, response_factory):
+    session = session_factory(
+        [
+            response_factory(text="denied", status_code=401, method="POST"),
+            response_factory(text="ok", method="POST"),
+        ]
+    )
+    requester = make_requester(app_config, session)
+    res = requester.make_request({"nation": "test_nation", "q": "dispatch"}, HTTPMethod.POST)
+    assert res.status_code == 200
+    assert len(session.calls) == 2
+    assert session.calls[0]["method"] == "POST"
+    assert session.calls[1]["method"] == "POST"
+    assert session.calls[1]["params"] == {"nation": "test_nation", "q": "dispatch"}
 
 
 def test_make_request_captures_xpin_for_later_requests(app_config, session_factory, response_factory):
@@ -121,6 +140,7 @@ def test_retry_adapter_configuration(app_config):
     adapter = APIRequester(app_config).session.adapters["https://"]
     assert adapter.max_retries.status_forcelist == (502, 503, 504)
     assert adapter.max_retries.backoff_factor == 0.5
+    assert "POST" in adapter.max_retries.allowed_methods
 
 
 # --- get_nations
@@ -187,6 +207,8 @@ def test_edit_dispatch_sends_prepare_then_execute(app_config, session_factory, r
     requester = make_requester(app_config, session)
     assert requester.edit_dispatch(Dispatch("42", "T", "B"), "test_nation") == "42"
     prepare, execute = session.calls[0]["params"], session.calls[1]["params"]
+    assert session.calls[0]["method"] == "POST"
+    assert session.calls[1]["method"] == "POST"
     assert prepare["mode"] == "prepare" and prepare["dispatchid"] == "42" and prepare["nation"] == "test_nation"
     assert execute["mode"] == "execute" and execute["token"] == "tok123" and execute["dispatchid"] == "42"
 
@@ -235,6 +257,8 @@ def test_create_dispatch_extracts_new_id(app_config, session_factory, response_f
         ]
     )
     assert make_requester(app_config, session).create_dispatch(Dispatch(None, "T", "B"), "test_nation") == "4242"
+    assert session.calls[0]["method"] == "POST"
+    assert session.calls[1]["method"] == "POST"
 
 
 def test_create_dispatch_execute_without_id(app_config, session_factory, response_factory):
