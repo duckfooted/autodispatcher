@@ -2,6 +2,7 @@ import logging
 import re
 import tomllib
 from collections.abc import Iterator, Sequence
+from datetime import date
 from glob import glob
 from math import ceil
 
@@ -166,6 +167,32 @@ def fmt_nation_table(
     return res + "[/table]"
 
 
+def gen_today(_) -> str:
+    return date.today().isoformat()
+
+
+def fmt_date(datestr: str, fmt: str = "US") -> str:
+    if fmt.lower() == "iso":
+        return datestr
+
+    try:
+        parsed = date.fromisoformat(datestr)
+    except ValueError:
+        logger.warning("Cannot parse date, returning unchanged")
+        return datestr
+
+    if fmt.lower() == "us":
+        return parsed.strftime("%D")
+    if fmt.lower() == "local":
+        return parsed.strftime("%x")
+
+    try:
+        return parsed.strftime(fmt)
+    except ValueError:
+        logger.warning("Cannot parse date, returning unchanged")
+        return datestr
+
+
 class TemplateRenderer:
     env: Environment
     context: dict
@@ -182,6 +209,8 @@ class TemplateRenderer:
         self.env.filters["mask_link"] = fmt_mask_link
         self.env.filters["table"] = fmt_table
         self.env.filters["nationtable"] = fmt_nation_table
+        self.env.filters["today"] = gen_today
+        self.env.filters["date"] = fmt_date
 
     def render(self, template: str, context: dict) -> str:
         return self.env.get_template(template).render(self.context | context)
